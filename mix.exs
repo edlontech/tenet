@@ -7,7 +7,10 @@ defmodule Tenet.MixProject do
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
-      test_ignore_filters: ["test/fixtures/observation_cases.exs"],
+      test_ignore_filters: [
+        "test/fixtures/observation_cases.exs",
+        "test/fixtures/quint_cases.exs"
+      ],
       deps: deps()
     ]
   end

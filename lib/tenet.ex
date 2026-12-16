@@ -1,7 +1,7 @@
 defmodule Tenet do
   @moduledoc """
-  Check a chronological event list using `Tenet.Assertions` or replay it
-  against a native `Tenet.Contract`.
+  Check a chronological event list using `Tenet.Assertions`, or replay it
+  against a native `Tenet.Contract` or a Quint model, see `Tenet.Quint`.
   """
 
   @type trace :: [term()]
@@ -32,6 +32,9 @@ defmodule Tenet do
   If the handle is ignored, ExUnit checks the capture on exit. The test and
   its supervised children can be gone by then. Finish explicitly if the
   adapter needs the source alive. `complete: true` never waits for work.
+
+  A Quint path is resolved and preflighted before the adapter attaches. The
+  checker runs after the adapter is released, also on exit.
   """
   @spec observe(term(), keyword()) :: observation()
   defdelegate observe(subject, opts), to: Tenet.Observation
@@ -46,7 +49,8 @@ defmodule Tenet do
   defdelegate finish!(handle), to: Tenet.Observation
 
   @doc """
-  Checks a projected event list against one native `:contract` module.
+  Checks a projected event list against one `:contract`: a native
+  `Tenet.Contract` module or the path of a trusted `.qnt` model.
 
   Checks invariants at initialization and after each transition. Matching
   preconditions see the state before that transition. Set `complete: true`
@@ -58,6 +62,17 @@ defmodule Tenet do
   Misconfiguration raises `ArgumentError`. An unhandled event or a contract
   execution error raises `RuntimeError`, not a violation. Replay never starts
   the source or waits for events. Supply only data safe to show in a failure.
+
+  A path selects `Tenet.Quint`, which needs the `quint` CLI with its Rust
+  evaluator. There is no fallback to a native contract. A relative path is
+  resolved once against the current directory. An unusable model or a missing
+  executable raises `ArgumentError` before anything runs.
+
+      Tenet.replay!([{:queued, 7}], contract: "specs/queue.qnt", complete: true)
+
+  If the checker cannot load, exceeds its limits or prints anything other
+  than one verdict, the call raises `RuntimeError` naming the stage. That is
+  a backend error: not a violation and never a pass.
   """
   @spec replay!(trace(), keyword()) :: :ok
   def replay!(trace, opts) do

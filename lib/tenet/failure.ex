@@ -33,6 +33,7 @@ defmodule Tenet.Failure do
   defp position(%{phase: :completion, trace: trace}),
     do: "completion after event #{length(trace)}"
 
+  defp position(%{phase: :event, index: index}), do: "event #{index}"
   defp position(%{phase: phase, index: index}), do: "#{phase} at event #{index}"
 
   defp location(%{location: {file, line}}), do: "#{file}:#{line}"

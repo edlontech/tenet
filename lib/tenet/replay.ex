@@ -7,22 +7,20 @@ defmodule Tenet.Replay do
   def prepare!(opts) do
     unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
     opts = Keyword.validate!(opts, [:contract, complete: false])
-    contract = opts[:contract]
     complete = opts[:complete]
 
     unless is_boolean(complete), do: raise(ArgumentError, "expected a boolean for :complete")
-    validate_contract!(contract)
+    contract = validate_contract!(opts[:contract])
 
-    if complete and not List.keymember?(contract.__tenet_checks__(), :completion, 0) do
+    if complete and is_atom(contract) and
+         not List.keymember?(contract.__tenet_checks__(), :completion, 0) do
       raise ArgumentError, "#{inspect(contract)} has no completion checks"
     end
 
     {contract, complete}
   end
 
-  defp validate_contract!(path) when is_binary(path) do
-    raise ArgumentError, "Quint contracts are not supported yet"
-  end
+  defp validate_contract!(path) when is_binary(path), do: Tenet.Quint.prepare!(path)
 
   defp validate_contract!(contract) do
     unless is_atom(contract) and Code.ensure_loaded?(contract) and
@@ -31,9 +29,38 @@ defmodule Tenet.Replay do
              function_exported?(contract, :__tenet_checks__, 0) do
       raise ArgumentError, "expected :contract to be a Tenet.Contract module"
     end
+
+    contract
   end
 
   @spec check!(Tenet.trace(), {Tenet.contract(), boolean()}) :: :ok
+  def check!(trace, {path, complete}) when is_binary(path) do
+    case Tenet.Quint.check(path, trace, complete) do
+      :ok ->
+        :ok
+
+      {:violation, index, rule} ->
+        {phase, index} =
+          cond do
+            index == -1 -> {:initial, nil}
+            index > length(trace) -> {:completion, nil}
+            true -> {:event, index}
+          end
+
+        Failure.raise_assertion!(%{
+          contract: path,
+          rule: rule,
+          phase: phase,
+          index: index,
+          trace: trace,
+          complete: complete
+        })
+
+      {:error, {stage, reason}} ->
+        raise "#{path}: Quint #{stage} failed: #{inspect(reason)}"
+    end
+  end
+
   def check!(trace, {contract, complete}) do
     checks = Enum.group_by(contract.__tenet_checks__(), &elem(&1, 0))
     context = %{contract: contract, trace: trace, complete: complete, index: nil}
