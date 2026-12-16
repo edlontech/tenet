@@ -6,6 +6,44 @@ defmodule Tenet do
 
   @type trace :: [term()]
   @type contract :: module() | Path.t()
+  @opaque observation :: reference()
+
+  @doc "Imports `observe/2` and the trace assertions. Keep `use ExUnit.Case` in your test."
+  defmacro __using__(_opts) do
+    quote do
+      import Tenet, only: [observe: 2]
+      import Tenet.Assertions, only: [assert_order: 2, assert_never: 2]
+    end
+  end
+
+  @doc """
+  Attaches a `Tenet.Adapter` in a test or per-test `setup`, never `setup_all`.
+
+  Supply `using: Adapter` plus the `contract:` and optional `complete:` options
+  from `replay!/2`. The adapter defines the subject: for example, a session
+  for a subscription, or `self()` for an isolated execution tree.
+
+      watch = observe(session, using: SessionEvents, contract: SessionContract)
+      Session.cancel(session)
+      Session.sync(session)
+      events = Tenet.finish!(watch)
+      assert_never events, :retried
+
+  If the handle is ignored, ExUnit checks the capture on exit. The test and
+  its supervised children can be gone by then. Finish explicitly if the
+  adapter needs the source alive. `complete: true` never waits for work.
+  """
+  @spec observe(term(), keyword()) :: observation()
+  defdelegate observe(subject, opts), to: Tenet.Observation
+
+  @doc """
+  Closes capture, releases the adapter and checks the chronological trace.
+
+  Returns the projected events on success. Only the owning test may finish
+  a handle, once, even if capture or replay fails. Empty live captures fail.
+  """
+  @spec finish!(observation()) :: trace()
+  defdelegate finish!(handle), to: Tenet.Observation
 
   @doc """
   Checks a projected event list against one native `:contract` module.
