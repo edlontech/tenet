@@ -1,0 +1,111 @@
+defmodule Tenet.Replay do
+  @moduledoc false
+
+  alias Tenet.Failure
+
+  @spec prepare!(keyword()) :: {Tenet.contract(), boolean()}
+  def prepare!(opts) do
+    unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
+    opts = Keyword.validate!(opts, [:contract, complete: false])
+    contract = opts[:contract]
+    complete = opts[:complete]
+
+    unless is_boolean(complete), do: raise(ArgumentError, "expected a boolean for :complete")
+    validate_contract!(contract)
+
+    if complete and not List.keymember?(contract.__tenet_checks__(), :completion, 0) do
+      raise ArgumentError, "#{inspect(contract)} has no completion checks"
+    end
+
+    {contract, complete}
+  end
+
+  defp validate_contract!(path) when is_binary(path) do
+    raise ArgumentError, "Quint contracts are not supported yet"
+  end
+
+  defp validate_contract!(contract) do
+    unless is_atom(contract) and Code.ensure_loaded?(contract) and
+             function_exported?(contract, :initial_state, 0) and
+             function_exported?(contract, :transition, 2) and
+             function_exported?(contract, :__tenet_checks__, 0) do
+      raise ArgumentError, "expected :contract to be a Tenet.Contract module"
+    end
+  end
+
+  @spec check!(Tenet.trace(), {Tenet.contract(), boolean()}) :: :ok
+  def check!(trace, {contract, complete}) do
+    checks = Enum.group_by(contract.__tenet_checks__(), &elem(&1, 0))
+    context = %{contract: contract, trace: trace, complete: complete, index: nil}
+    initial = callback!(context, :initial_state, [])
+    run_checks(checks, :initial, nil, initial, context)
+
+    final =
+      Enum.reduce(Stream.with_index(trace, 1), initial, fn {event, index}, state ->
+        step = %{context | index: index}
+        run_checks(checks, :precondition, event, state, step)
+        next = callback!(step, :transition, [event, state])
+        run_checks(checks, :invariant, nil, next, step)
+        next
+      end)
+
+    if complete, do: run_checks(checks, :completion, nil, final, context)
+    :ok
+  end
+
+  defp callback!(context, callback, args) do
+    apply(context.contract, callback, args)
+  rescue
+    error -> execution_error!(context, callback, error, __STACKTRACE__)
+  end
+
+  defp execution_error!(%{contract: contract, index: index}, stage, error, stack) do
+    reason =
+      case error do
+        %FunctionClauseError{module: ^contract, function: :transition, arity: 2}
+        when stage == :transition ->
+          "unhandled event #{index} in transition/2"
+
+        _ ->
+          position = if index, do: " at event #{index}", else: ""
+          "#{stage}#{position} raised #{inspect(error.__struct__)}"
+      end
+
+    # Function-clause frames can contain the event and the entire state.
+    frames =
+      Enum.map(stack, fn
+        {module, fun, args, info} when is_list(args) -> {module, fun, length(args), info}
+        frame -> frame
+      end)
+
+    reraise "#{inspect(contract)}: #{reason}", frames
+  end
+
+  defp run_checks(checks, phase, event, state, context) do
+    group = if phase == :initial, do: :invariant, else: phase
+
+    Enum.each(Map.get(checks, group, []), fn {_, name, file, line, check} ->
+      try do
+        check.(event, state)
+      rescue
+        assertion in ExUnit.AssertionError ->
+          violation!(context, phase, name, {file, line}, assertion)
+
+        error ->
+          execution_error!(context, "#{phase} #{name}", error, __STACKTRACE__)
+      else
+        {:checked, result} when result in [false, nil] ->
+          violation!(context, phase, name, {file, line}, %ExUnit.AssertionError{})
+
+        _ ->
+          :ok
+      end
+    end)
+  end
+
+  defp violation!(context, phase, name, location, assertion) do
+    Failure.raise_assertion!(
+      Map.merge(context, %{phase: phase, rule: name, location: location, assertion: assertion})
+    )
+  end
+end
