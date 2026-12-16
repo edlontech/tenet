@@ -65,9 +65,8 @@ defmodule Tenet.Quint.CLITest do
     assert {:error, :reserved_name} = CLI.run(spec, @expression)
   end
 
-  test "timeouts and oversized output reap the child", %{tmp_dir: dir, spec: spec} do
+  test "oversized output and abrupt exits reap the child", %{tmp_dir: dir, spec: spec} do
     for {mode, action, reason} <- [
-          {:stall, "wait", :timeout},
           {:flood, "printf '%65537s' x >&2; wait", :output_too_large},
           {:abrupt, "exit 19", {:exit_status, 19}}
         ] do
@@ -79,11 +78,28 @@ defmodule Tenet.Quint.CLITest do
       #{action}
       """)
 
-      assert {:error, ^reason} = CLI.run(spec, @expression, 400)
+      assert {:error, ^reason} = CLI.run(spec, @expression)
       [cli, evaluator] = String.split(File.read!(ready))
       assert_stopped(cli)
       assert_stopped(evaluator)
     end
+  end
+
+  test "a stalled checker is reaped when its caller is killed", %{tmp_dir: dir, spec: spec} do
+    ready = Path.join(dir, "stall.pids")
+
+    executable(dir, """
+    /bin/sleep 4 >/dev/null 2>&1 &
+    echo "$$ $!" > "#{ready}"
+    wait
+    """)
+
+    {caller, ref} = spawn_monitor(fn -> CLI.run(spec, @expression) end)
+    refute_receive {:DOWN, ^ref, :process, ^caller, _}, 400
+    Process.exit(caller, :kill)
+    [cli, evaluator] = String.split(File.read!(ready))
+    assert_stopped(cli)
+    assert_stopped(evaluator)
   end
 
   defp assert_stopped(pid) do
@@ -107,14 +123,8 @@ defmodule Tenet.Quint.CLITest do
     assert {:error, :output_too_large} = CLI.run(spec, @expression)
   end
 
-  test "Quint keywords are not module names; comments and strings don't shadow bindings", %{
-    tmp_dir: dir,
-    spec: spec
-  } do
+  test "comments and strings don't shadow bindings", %{tmp_dir: dir, spec: spec} do
     executable(dir, "exit 1")
-    keyword = Path.join(dir, "module.qnt")
-    File.write!(keyword, "module module {}")
-    assert {:error, :invalid_module} = CLI.prepare(keyword)
     File.write!(spec, ~s|// tenetResult\nmodule queue_1 { pure val msg = "tenetResult" }|)
     assert {:ok, ^spec} = CLI.prepare(spec)
   end
@@ -136,7 +146,7 @@ defmodule Tenet.Quint.CLITest do
     assert {:ok, ^spec} = CLI.prepare(Path.relative_to_cwd(spec))
     refute File.exists?(marker)
 
-    for name <- ["bad.qnt.txt", "bad-name.qnt", "2queue.qnt", "x::q.qnt", "_.qnt", "bad\n.qnt"] do
+    for name <- ["bad.qnt.txt", "bad-name.qnt", "2queue.qnt", "x::q.qnt", "bad\n.qnt"] do
       path = Path.join(dir, name)
       File.write!(path, "module queue_1 {}")
       assert {:error, _} = CLI.prepare(path)

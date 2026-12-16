@@ -202,8 +202,8 @@ Requirements and limits:
 - The `quint` CLI with its Rust evaluator must be on `PATH`, on a Unix system. Tenet is tested with Quint 0.35.0 and does not check the version.
 - Checks run under the `erlexec` application, which starts with Tenet. It needs `SHELL` set and refuses to run as root unless configured; see the erlexec docs.
 - Each check starts one `quint repl` process and reads the model from disk. Startup took about 0.3 seconds per check in one measurement, so prefer native contracts in the default suite.
-- The encoded trace and the checker's output are limited to 64 KiB each. One check has 10 seconds.
-- There is no fallback to a native contract. A missing executable or unusable model raises `ArgumentError` before the adapter attaches. A load error, a timeout or any output other than one verdict raises `RuntimeError`.
+- The encoded trace and the checker's output are limited to 64 KiB each. A check has no deadline of its own: the test's ExUnit timeout bounds it, so raise it with `@tag timeout:` for a slow model.
+- There is no fallback to a native contract. A missing executable or unusable model raises `ArgumentError` before the adapter attaches. A load error or any output other than one verdict raises `RuntimeError`.
 
 ## Development
 
