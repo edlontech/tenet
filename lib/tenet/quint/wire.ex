@@ -20,9 +20,8 @@ defmodule Tenet.Quint.Wire do
 
   def decode(output, count, complete)
       when is_binary(output) and is_integer(count) and count >= 0 and is_boolean(complete) do
-    with [number, label] <- Regex.run(@projections, output, capture: :all_but_first),
-         true <- byte_size(number) <= max(2, byte_size(Integer.to_string(count + 1))),
-         {:ok, rule} when is_binary(rule) <- JSON.decode(label) do
+    with {:ok, number, rule} <- projections(output),
+         true <- byte_size(number) <= max(2, byte_size(Integer.to_string(count + 1))) do
       verdict(String.to_integer(number), rule, count, complete)
     else
       _ -> {:error, :invalid_output}
@@ -30,6 +29,16 @@ defmodule Tenet.Quint.Wire do
   end
 
   def decode(_, _, _), do: {:error, :invalid_input}
+
+  @doc false
+  def projections(output) do
+    with [number, label] <- Regex.run(@projections, output, capture: :all_but_first),
+         {:ok, rule} when is_binary(rule) <- JSON.decode(label) do
+      {:ok, number, rule}
+    else
+      _ -> {:error, :invalid_output}
+    end
+  end
 
   defp verdict(0, "", _, _), do: :ok
 

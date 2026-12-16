@@ -1,0 +1,153 @@
+defmodule Tenet.Quint.CLITest do
+  use ExUnit.Case, async: false
+
+  alias Tenet.Quint.CLI
+
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: dir} do
+    path = System.fetch_env!("PATH")
+    on_exit(fn -> System.put_env("PATH", path) end)
+    System.put_env("PATH", dir)
+    spec = Path.join([dir, "specs with spaces", "queue_1.qnt"])
+    File.mkdir_p!(Path.dirname(spec))
+    File.write!(spec, "module queue_1 {}")
+    %{spec: spec}
+  end
+
+  defp executable(dir, body) do
+    path = Path.join(dir, "quint")
+    File.write!(path, "#!/bin/sh\nset -eu\n" <> body)
+    File.chmod!(path, 0o700)
+  end
+
+  @expression ~s|tenet([("queued", [7])], true)|
+
+  test "one invocation per trace", %{tmp_dir: dir, spec: spec} do
+    log = Path.join(dir, "request")
+
+    executable(dir, """
+    printf '%s\\n' "$@" >> "#{log}"
+    while IFS= read -r line; do
+      printf '%s\\n' "$line" >> "#{log}"
+      if [ "$line" = .exit ]; then break; fi
+    done
+    printf '\\n2\\n"queue drained"\\n'
+    """)
+
+    assert {:ok, "\n2\n\"queue drained\"\n"} = CLI.run(spec, @expression)
+
+    assert File.read!(log) == """
+           repl
+           -q
+           --backend=rust
+           -r
+           #{spec}::queue_1
+           val tenetResult = #{@expression}
+           tenetResult._1
+           tenetResult._2
+           .exit
+           """
+  end
+
+  test "load errors, collisions and nonzero exits never yield a verdict", %{
+    tmp_dir: dir,
+    spec: spec
+  } do
+    executable(dir, ~S|printf 'Error: load failed SECRET\n0\n""\n'|)
+    assert {:error, :invalid_output} = CLI.run(spec, @expression)
+
+    executable(dir, ~S|printf '0\n""\n'; echo 'SECRET' >&2; exit 17|)
+    assert {:error, {:exit_status, 17}} = CLI.run(spec, @expression)
+
+    File.write!(spec, ~s|module queue_1 { pure val tenetResult = (0, "") }|)
+    assert {:error, :reserved_name} = CLI.prepare(spec)
+    assert {:error, :reserved_name} = CLI.run(spec, @expression)
+  end
+
+  test "timeouts and oversized output reap the child", %{tmp_dir: dir, spec: spec} do
+    for {mode, action, reason} <- [
+          {:stall, "wait", :timeout},
+          {:flood, "printf '%65537s' x >&2; wait", :output_too_large},
+          {:abrupt, "exit 19", {:exit_status, 19}}
+        ] do
+      ready = Path.join(dir, "#{mode}.pids")
+
+      executable(dir, """
+      /bin/sleep 4 >/dev/null 2>&1 &
+      echo "$$ $!" > "#{ready}"
+      #{action}
+      """)
+
+      assert {:error, ^reason} = CLI.run(spec, @expression, 400)
+      [cli, evaluator] = String.split(File.read!(ready))
+      assert_stopped(cli)
+      assert_stopped(evaluator)
+    end
+  end
+
+  defp assert_stopped(pid) do
+    assert Enum.any?(1..30, fn _ ->
+             case System.cmd("/bin/ps", ["-o", "stat=", "-p", pid], stderr_to_stdout: true) do
+               {"", 1} -> true
+               {state, 0} -> String.starts_with?(String.trim(state), "Z")
+             end
+           end),
+           "process #{pid} survived checker cleanup"
+  end
+
+  test "exactly 64 KiB is accepted; leading diagnostics and excess bytes are not", %{
+    tmp_dir: dir,
+    spec: spec
+  } do
+    executable(dir, ~S|printf '%65532s0\n""' ''|)
+    assert {:ok, response} = CLI.run(spec, @expression)
+    assert byte_size(response) == 65_536
+    executable(dir, ~S|printf '%65533s0\n""' ''|)
+    assert {:error, :output_too_large} = CLI.run(spec, @expression)
+  end
+
+  test "Quint keywords are not module names; comments and strings don't shadow bindings", %{
+    tmp_dir: dir,
+    spec: spec
+  } do
+    executable(dir, "exit 1")
+    keyword = Path.join(dir, "module.qnt")
+    File.write!(keyword, "module module {}")
+    assert {:error, :invalid_module} = CLI.prepare(keyword)
+    File.write!(spec, ~s|// tenetResult\nmodule queue_1 { pure val msg = "tenetResult" }|)
+    assert {:ok, ^spec} = CLI.prepare(spec)
+  end
+
+  test "the transport accepts projection whitespace but not appended diagnostics", %{
+    tmp_dir: dir,
+    spec: spec
+  } do
+    executable(dir, ~S|printf '\r\n0 \r\n  ""\r\n'|)
+    assert {:ok, "\r\n0 \r\n  \"\"\r\n"} = CLI.run(spec, @expression)
+    executable(dir, ~S|printf '0\n"" error'|)
+    assert {:error, :invalid_output} = CLI.run(spec, @expression)
+  end
+
+  test "preflight does not start a checker", %{tmp_dir: dir, spec: spec} do
+    assert {:error, :quint_not_found} = CLI.prepare(spec)
+    marker = Path.join(dir, "called")
+    executable(dir, ~s|echo called > "#{marker}"|)
+    assert {:ok, ^spec} = CLI.prepare(Path.relative_to_cwd(spec))
+    refute File.exists?(marker)
+
+    for name <- ["bad.qnt.txt", "bad-name.qnt", "2queue.qnt", "x::q.qnt", "_.qnt", "bad\n.qnt"] do
+      path = Path.join(dir, name)
+      File.write!(path, "module queue_1 {}")
+      assert {:error, _} = CLI.prepare(path)
+    end
+
+    assert {:error, _} = CLI.prepare(Path.join(dir, "missing.qnt"))
+    directory = Path.join(dir, "directory.qnt")
+    File.mkdir!(directory)
+    assert {:error, _} = CLI.prepare(directory)
+    File.chmod!(spec, 0o000)
+    assert {:error, _} = CLI.prepare(spec)
+    refute File.exists?(marker)
+  end
+end
