@@ -6,6 +6,9 @@ defmodule Tenet.Quint.CLI do
   10-second deadline covers the invocation and at most 64 KiB of combined
   stdout and stderr is returned. The Rust evaluator must stay in the CLI's
   process group so it can be terminated with its parent.
+
+  The checker runs under the `:erlexec` application, which also stops it when
+  the VM dies. `:erlexec` needs `SHELL` set and extra options to run as root.
   """
 
   alias Tenet.Quint.Wire
@@ -46,7 +49,7 @@ defmodule Tenet.Quint.CLI do
       owner = self()
       deadline = System.monotonic_time(:millisecond) + timeout
 
-      # Isolate port messages from ExUnit, including late data after an overflow.
+      # Isolate checker messages from ExUnit, including late data after an overflow.
       {pid, ref} =
         spawn_monitor(fn ->
           monitor = Process.monitor(owner)
@@ -66,52 +69,44 @@ defmodule Tenet.Quint.CLI do
   end
 
   defp execute(command, args, input, owner, deadline) do
-    Process.flag(:trap_exit, true)
+    options = [:stdin, :stdout, {:stderr, :stdout}, :monitor, {:group, 0}, :kill_group]
 
-    port =
-      Port.open({:spawn_executable, command}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        args: args
-      ])
-
-    {:os_pid, pid} = Port.info(port, :os_pid)
-
-    try do
-      if Port.command(port, input, [:nosuspend]) do
-        collect(port, owner, deadline, "")
-      else
-        {:error, :write_failed}
+    with {:ok, _pid, os_pid} <- :exec.run([command | args], options) do
+      try do
+        :exec.send(os_pid, IO.iodata_to_binary(input))
+        collect(os_pid, owner, deadline, "")
+      after
+        # Refused once the CLI has exited. Either way erlexec then stops the rest of its group.
+        :exec.kill(os_pid, :sigkill)
       end
-    after
-      # OTP starts a Unix port in its own group. Closing stdin alone can orphan the Rust evaluator.
-      System.cmd("/bin/kill", ["-KILL", "--", "-#{pid}"], stderr_to_stdout: true)
     end
   rescue
     _ -> {:error, :checker_failed}
   end
 
-  defp collect(port, owner, deadline, output) do
+  defp collect(os_pid, owner, deadline, output) do
     left = deadline - System.monotonic_time(:millisecond)
 
     if left <= 0 do
       {:error, :timeout}
     else
       receive do
-        {^port, {:data, data}} when byte_size(data) + byte_size(output) > @max_output ->
+        {:stdout, ^os_pid, data} when byte_size(data) + byte_size(output) > @max_output ->
           {:error, :output_too_large}
 
-        {^port, {:data, data}} ->
-          collect(port, owner, deadline, output <> data)
+        {:stdout, ^os_pid, data} ->
+          collect(os_pid, owner, deadline, output <> data)
 
-        {^port, {:exit_status, 0}} ->
+        {:DOWN, ^os_pid, :process, _, :normal} ->
           projections(output)
 
-        {^port, {:exit_status, status}} ->
-          {:error, {:exit_status, status}}
+        {:DOWN, ^os_pid, :process, _, {:exit_status, status}} ->
+          case :exec.status(status) do
+            {:status, code} -> {:error, {:exit_status, code}}
+            {:signal, signal, _core} -> {:error, {:signal, signal}}
+          end
 
-        {:EXIT, ^port, _} ->
+        {:DOWN, ^os_pid, :process, _, _} ->
           {:error, :port_closed}
 
         {:DOWN, ^owner, :process, _, _} ->
@@ -160,8 +155,11 @@ defmodule Tenet.Quint.CLI do
 
   defp executable do
     cond do
-      not match?({:unix, _}, :os.type()) or not File.regular?("/bin/kill") ->
+      not match?({:unix, _}, :os.type()) ->
         {:error, :unsupported_platform}
+
+      Process.whereis(:exec) == nil ->
+        {:error, :erlexec_not_running}
 
       command = System.find_executable("quint") ->
         {:ok, command}

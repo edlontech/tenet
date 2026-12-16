@@ -204,7 +204,16 @@ defmodule Tenet.QuintTest do
     end
 
     test "on_exit uses the resolved path" do
-      args = ["-pa", Application.app_dir(:tenet, "ebin"), "test/fixtures/quint_cases.exs"]
+      args = [
+        "-pa",
+        Application.app_dir(:tenet, "ebin"),
+        "-pa",
+        Application.app_dir(:erlexec, "ebin"),
+        "-e",
+        "{:ok, _} = Application.ensure_all_started(:erlexec)",
+        "-r",
+        "test/fixtures/quint_cases.exs"
+      ]
 
       {output, status} =
         System.cmd(System.find_executable("elixir"), args,
