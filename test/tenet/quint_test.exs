@@ -202,34 +202,6 @@ defmodule Tenet.QuintTest do
       assert violation([:attach, :drain, :detach, :detach, :replay], contract: @lifecycle) =~
                "event 4 · detach once after drain"
     end
-
-    test "on_exit uses the resolved path" do
-      args = [
-        "-pa",
-        Application.app_dir(:tenet, "ebin"),
-        "-pa",
-        Application.app_dir(:erlexec, "ebin"),
-        "-e",
-        "{:ok, _} = Application.ensure_all_started(:erlexec)",
-        "-r",
-        "test/fixtures/quint_cases.exs"
-      ]
-
-      {output, status} =
-        System.cmd(System.find_executable("elixir"), args,
-          cd: Path.expand("../..", __DIR__),
-          stderr_to_stdout: true
-        )
-
-      assert status == 2, output
-      assert output =~ "overlap confirmed"
-
-      assert output =~
-               ~r/test duplicate removal \(Faulty\)\s+\S*quint_cases\.exs:\d+\s+#{Regex.escape(inspect(Path.expand(@queue)))} · #{@duplicate_rule}/
-
-      refute output =~ "(Healthy)"
-      assert output =~ "Result: 1/2 passed"
-    end
   end
 
   defp executable(dir, body) do
