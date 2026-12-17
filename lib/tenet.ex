@@ -4,9 +4,20 @@ defmodule Tenet do
   against a native `Tenet.Contract` or a Quint model, see `Tenet.Quint`.
   """
 
+  @type command :: nonempty_list(String.t() | integer())
   @type trace :: [term()]
   @type contract :: module() | Path.t()
   @opaque observation :: reference()
+
+  @doc """
+  Loads a v1 command file without running a fixture or starting Quint.
+
+  Returns ordered lists such as `["acquire", 2]` and `["tick"]`. Validate
+  the tags and arguments for your fixture before executing any commands.
+  Raises `File.Error` for unreadable files and `ArgumentError` for invalid data.
+  """
+  @spec load_commands!(Path.t()) :: [command()]
+  defdelegate load_commands!(path), to: Tenet.Scenario
 
   @doc "Imports `observe/2` and the trace assertions. Keep `use ExUnit.Case` in your test."
   defmacro __using__(_opts) do
