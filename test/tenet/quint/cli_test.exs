@@ -23,6 +23,41 @@ defmodule Tenet.Quint.CLITest do
 
   @expression ~s|tenet([("queued", [7])], true)|
 
+  @simulation [seed: 12, samples: 3, steps: 4]
+
+  test "one simulation writes the requested corpus", %{tmp_dir: dir, spec: spec} do
+    out = Path.dirname(spec)
+    log = Path.join(dir, "request")
+    executable(dir, ~s|printf '%s\\n' "$@" >> "#{log}"|)
+    assert :ok = CLI.generate(Path.relative_to_cwd(spec), out, @simulation)
+
+    assert File.read!(log) == """
+           run
+           #{spec}
+           --backend=rust
+           --n-threads=1
+           --mbt
+           --seed=12
+           --max-samples=3
+           --n-traces=3
+           --max-steps=4
+           --out-itf=#{out}/walk_{seq}.itf.json
+           """
+  end
+
+  test "simulation output is not a verdict", %{tmp_dir: dir, spec: spec} do
+    generate = fn -> CLI.generate(spec, dir, @simulation) end
+    assert {:error, :quint_not_found} = generate.()
+    executable(dir, "echo progress")
+    assert :ok = generate.()
+    executable(dir, ~S|printf '0\n""\nSECRET'; exit 2|)
+    assert {:error, {:exit_status, 2}} = generate.()
+    executable(dir, "kill -TERM $$")
+    assert {:error, {:signal, _}} = generate.()
+    executable(dir, ~S|printf '0\n""'; printf '%65533s' x >&2|)
+    assert {:error, :output_too_large} = generate.()
+  end
+
   test "one invocation per trace", %{tmp_dir: dir, spec: spec} do
     log = Path.join(dir, "request")
 
