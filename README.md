@@ -222,19 +222,19 @@ defmodule BitTest do
   use ExUnit.Case
 
   @model "test/fixtures/explore.qnt"
-  @file "test/fixtures/stable_reads.json"
+  @scenario "test/fixtures/stable_reads.json"
 
   @tag :quint
   test "explore reads" do
     Tenet.explore!(
       model: @model, contract: @model, seed: 7, samples: 8, steps: 3,
-      command: &command/1, run: &run/1, save_to: @file
+      command: &command/1, run: &run/1, save_to: @scenario
     )
   end
 
   # Add this test only after reviewing and keeping the file.
   test "reads stay stable" do
-    events = @file |> Tenet.load_commands!() |> run()
+    events = @scenario |> Tenet.load_commands!() |> run()
     assert Enum.uniq(events) in [[:zero], [:one]]
   end
 
