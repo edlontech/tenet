@@ -1,0 +1,82 @@
+defmodule Tenet.Quint.Inputs do
+  @moduledoc false
+
+  alias Tenet.Quint.CLI
+  alias Tenet.Scenario
+
+  @limit 8 * 1024 * 1024
+
+  @doc "Generates one corpus, then delivers whole command lists in sample order."
+  @spec each!(Path.t(), keyword(), ([Tenet.command()], non_neg_integer() -> :ok)) :: :ok
+  def each!(model, opts, check) do
+    dir =
+      Path.join(System.tmp_dir!(), "tenet-#{System.pid()}-#{System.unique_integer([:positive])}")
+
+    File.mkdir!(dir)
+
+    try do
+      File.chmod!(dir, 0o700)
+      generate!(model, dir, Keyword.take(opts, [:seed, :samples, :steps]))
+
+      paths =
+        for i <- 0..(opts[:samples] - 1) do
+          path = Path.join(dir, "walk_#{i}.itf.json")
+          unless File.regular?(path), do: raise("Quint generation failed: missing sample #{i}")
+          {path, i}
+        end
+
+      Enum.each(paths, fn {path, sample} ->
+        states = read!(path, sample, opts[:steps])
+        commands = translate!(states, sample, opts[:command])
+        check.(commands, sample)
+      end)
+    after
+      File.rm_rf(dir)
+    end
+  end
+
+  defp generate!(model, dir, opts) do
+    case CLI.generate(model, dir, opts) do
+      :ok -> :ok
+      {:error, reason} -> raise "Quint generation failed: #{inspect(reason)}"
+    end
+  end
+
+  defp read!(path, sample, steps) do
+    with {:ok, data} when is_binary(data) and byte_size(data) <= @limit <-
+           File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1)),
+         {:ok,
+          %{
+            "#meta" => %{"status" => "ok"},
+            "states" => [%{"mbt::actionTaken" => "init"} | states]
+          }}
+         when length(states) in 1..steps//1 <- JSON.decode(data) do
+      states
+    else
+      _ -> raise "invalid Quint ITF at sample #{sample}"
+    end
+  end
+
+  defp translate!(states, sample, command) do
+    commands =
+      Enum.with_index(states, fn state, index ->
+        unless is_map(state),
+          do: raise("invalid Quint ITF at sample #{sample}, step #{index + 1}")
+
+        translate_step!(state, command, sample, index + 1)
+      end)
+
+    case Scenario.encode(commands) do
+      {:ok, _} -> commands
+      {:error, reason} -> raise "translation failed at sample #{sample}: #{inspect(reason)}"
+    end
+  end
+
+  defp translate_step!(state, command, sample, step) do
+    input = command.(state)
+    {:ok, _} = Scenario.encode([input])
+    input
+  rescue
+    _ -> raise "translation failed at sample #{sample}, step #{step}"
+  end
+end
