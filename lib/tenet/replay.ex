@@ -148,6 +148,14 @@ defmodule Tenet.Replay do
     end)
   end
 
+  @spec violation!(
+          map(),
+          atom(),
+          String.t(),
+          {String.t(), pos_integer()},
+          ExUnit.AssertionError.t()
+        ) ::
+          no_return()
   defp violation!(context, phase, name, location, assertion) do
     Failure.raise_assertion!(
       Map.merge(context, %{phase: phase, rule: name, location: location, assertion: assertion})
