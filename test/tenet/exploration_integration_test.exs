@@ -61,6 +61,51 @@ defmodule Tenet.ExplorationIntegrationTest do
     end
   end
 
+  @tag :quint
+  test "Quint errors show the model line but no events", %{tmp_dir: dir} do
+    model = Path.join(dir, "typo.qnt")
+
+    File.write!(
+      model,
+      "module typo {\n  var x: int\n  action init = x' = 0\n  action step = x' = x + y\n}\n"
+    )
+
+    error =
+      assert_raise RuntimeError, fn ->
+        Tenet.explore!(
+          model: model,
+          contract: @model,
+          seed: 7,
+          samples: 1,
+          steps: 3,
+          command: &command/1,
+          run: &run(&1, :clean)
+        )
+      end
+
+    assert error.message =~ "Quint generation failed:\n Error [QNT404]: Name 'y' not found"
+    assert error.message =~ "action step = x' = x + y"
+
+    contract = Path.join(dir, "deep.qnt")
+    signature = "(e: List[(str, List[int])], c: bool): (int, str)"
+    tenet = ~s|pure def tenet#{signature} = (e.nth(9)._2.nth(0), "")|
+
+    # The REPL appends Tenet's input, and its events, to the module's last line.
+    for {source, model_line?} <- [
+          {"module deep {\n  #{tenet}\n}\n", true},
+          {"module deep { #{tenet} }\n", false}
+        ] do
+      File.write!(contract, source)
+
+      error =
+        assert_raise RuntimeError, fn -> Tenet.replay!([{:queued, 4242}], contract: contract) end
+
+      assert error.message =~ "Quint run failed:\n Error [QNT510]: Out of bounds, nth(9)"
+      assert error.message =~ "e.nth(9)" == model_line?
+      refute error.message =~ "4242"
+    end
+  end
+
   test "native stability regression needs only a v1 file", %{tmp_dir: dir} do
     path = System.fetch_env!("PATH")
     on_exit(fn -> System.put_env("PATH", path) end)

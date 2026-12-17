@@ -38,6 +38,7 @@ defmodule Tenet.Quint.Inputs do
   defp generate!(model, dir, opts) do
     case CLI.generate(model, dir, opts) do
       :ok -> :ok
+      {:error, {:quint, diagnostic}} -> raise "Quint generation failed:\n" <> diagnostic
       {:error, reason} -> raise "Quint generation failed: #{inspect(reason)}"
     end
   end

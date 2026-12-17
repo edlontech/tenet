@@ -87,6 +87,10 @@ defmodule Tenet.Replay do
     raise "#{path}: Quint search #{reason} at #{position}#{campaign(context)}"
   end
 
+  def finish_quint!(path, _, _, {:error, {stage, {:quint, diagnostic}}}, context) do
+    raise "#{path}: Quint #{stage} failed#{campaign(context)}:\n#{diagnostic}"
+  end
+
   def finish_quint!(path, _, _, {:error, {stage, reason}}, context) do
     raise "#{path}: Quint #{stage} failed: #{inspect(reason)}#{campaign(context)}"
   end

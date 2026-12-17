@@ -105,6 +105,18 @@ defmodule Tenet.Quint.InputsTest do
     cleaned(dir)
   end
 
+  test "a Quint error is the generation failure", %{tmp_dir: dir, spec: spec} do
+    generate(dir, "cat <<'EOF'\n Error [QNT404]: Name 'y' not found\nEOF\nexit 1")
+
+    assert_raise RuntimeError,
+                 "Quint generation failed:\n Error [QNT404]: Name 'y' not found",
+                 fn ->
+                   Inputs.each!(spec, options(), fn _, _ -> flunk() end)
+                 end
+
+    cleaned(dir)
+  end
+
   test "only valid bounded walks reach a fixture", %{tmp_dir: dir, spec: spec} do
     valid = walk([@init, @tick])
 

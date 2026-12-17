@@ -58,6 +58,32 @@ defmodule Tenet.Quint.CLITest do
     assert {:error, :output_too_large} = generate.()
   end
 
+  test "Quint's first error arrives without model state or events", %{tmp_dir: dir, spec: spec} do
+    block =
+      " Error [QNT510]: Out of bounds, nth(5)\n\n  at /m.qnt:5:28\n  5:   x' = [1].nth(5)\n       ^^^^^^^^^^"
+
+    dump = "An example execution:\n{ secret: \"SECRET\" }\n\n"
+    executable(dir, "cat <<'EOF'\n#{dump}#{block}\n\nerror: Runtime error\nEOF\nexit 1\n")
+    assert CLI.generate(spec, dir, @simulation) == {:error, {:quint, block}}
+
+    block =
+      " Error [QNT510]: Out of bounds, nth(9)\n\n  at <modules>:1:30\n    e.nth(9)\n    ^^^^^^^^"
+
+    call = "    at tenet([(\"queued\", [4242])], true) (<input-0>:0:19)"
+    executable(dir, "cat <<'EOF'\nruntime error:\n#{block}\n#{call}\nEOF\n")
+    assert CLI.run(spec, @expression) == {:error, {:quint, block}}
+
+    message = " Error [QNT404]: Name 'tenet' not found"
+
+    for context <- [
+          "\n  at <input-0>:0:19\n  val tenetResult = tenet([(\"queued\", [4242])], true)\n  ^^^^^",
+          "\n  at tenet(4242)"
+        ] do
+      executable(dir, "cat <<'EOF'\n#{message}#{context}\nEOF\n")
+      assert CLI.run(spec, @expression) == {:error, {:quint, message}}
+    end
+  end
+
   test "one invocation per trace", %{tmp_dir: dir, spec: spec} do
     log = Path.join(dir, "request")
 

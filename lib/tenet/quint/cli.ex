@@ -9,6 +9,9 @@ defmodule Tenet.Quint.CLI do
   A check or simulation has no deadline of its own. The CLI is killed when the calling
   process exits, so ExUnit's test timeout bounds it.
 
+  A failure that printed a Quint error returns `{:quint, text}` with the first error
+  block. The model line is kept unless it shows Tenet's input, which holds the events.
+
   The checker runs under the `:erlexec` application, which also stops it when
   the VM dies. `:erlexec` needs `SHELL` set and extra options to run as root.
   """
@@ -16,6 +19,7 @@ defmodule Tenet.Quint.CLI do
   alias Tenet.Quint.Wire
 
   @max_output 64 * 1024
+  @error ~r/^\s*Error \[QNT\d+\]/
 
   @doc "Resolves a trusted local specification without starting Quint."
   @spec prepare(Path.t()) :: {:ok, Path.t()} | {:error, term()}
@@ -115,7 +119,7 @@ defmodule Tenet.Quint.CLI do
 
       {:DOWN, ^os_pid, :process, _, {:exit_status, status}} ->
         case :exec.status(status) do
-          {:status, code} -> {:error, {:exit_status, code}}
+          {:status, code} -> {:error, quint_error(output) || {:exit_status, code}}
           {:signal, signal, _core} -> {:error, {:signal, signal}}
         end
 
@@ -129,7 +133,30 @@ defmodule Tenet.Quint.CLI do
 
   # The REPL also prints load failures on stdout and can still exit zero.
   defp projections(output) do
-    with {:ok, _, _} <- Wire.projections(output), do: {:ok, output}
+    case Wire.projections(output) do
+      {:ok, _, _} -> {:ok, output}
+      {:error, reason} -> {:error, quint_error(output) || reason}
+    end
+  end
+
+  # The block ends at the caret, before the REPL call that repeats the events. State dumps
+  # come before it. Every line Tenet sends names the reserved `tenetResult`, so a snippet
+  # showing it would show the events, even when the REPL joins it to the model's last line.
+  defp quint_error(output) do
+    case Enum.drop_while(String.split(output, "\n"), &(not (&1 =~ @error))) do
+      [] ->
+        nil
+
+      [error | rest] ->
+        block = Enum.take_while(rest, &(not (&1 =~ @error)))
+        caret = Enum.find_index(block, &(&1 =~ ~r/^\s*\^+\s*$/))
+        snippet = if caret, do: Enum.take(block, caret + 1), else: []
+
+        snippet =
+          if Enum.any?(snippet, &String.contains?(&1, "tenetResult")), do: [], else: snippet
+
+        {:quint, [error | snippet] |> Enum.join("\n") |> String.slice(0, 2048)}
+    end
   end
 
   defp validate_spec(path) do

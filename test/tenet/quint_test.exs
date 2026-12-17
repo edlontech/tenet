@@ -155,6 +155,13 @@ defmodule Tenet.QuintTest do
       assert Agent.get(log, & &1) == [:attached, :drained, :detached]
     end
 
+    test "a Quint error is shown as Quint printed it", %{tmp_dir: dir, spec: spec} do
+      block = " Error [QNT404]: Name 'nope' not found\n\n  at <modules>:1:5\n  nope\n  ^^^^"
+      executable(dir, "cat <<'EOF'\nsyntax error:\n#{block}\nEOF\n")
+      error = assert_raise RuntimeError, fn -> Tenet.replay!([:a], contract: spec) end
+      assert error.message == "#{spec}: Quint run failed:\n#{block}"
+    end
+
     test "CLI failures and malformed results stay backend errors", %{
       tmp_dir: dir,
       spec: spec,
@@ -196,15 +203,16 @@ defmodule Tenet.QuintTest do
       tmp_dir: dir,
       log: log
     } do
-      for {name, body} <- [
-            {"absent", "pure val other = 1"},
-            {"mistyped", ~s|pure def tenet#{@signature}: (str, int) = ("", 0)|}
+      for {name, body, reason} <- [
+            {"absent", "pure val other = 1", ":\n Error [QNT404]: Name 'tenet' not found"},
+            {"mistyped", ~s|pure def tenet#{@signature}: (str, int) = ("", 0)|,
+             ": :invalid_output"}
           ] do
         spec = Path.join(dir, name <> ".qnt")
         File.write!(spec, "module #{name} { #{body} }")
         handle = observe({log, [:delta]}, using: Recorded, contract: spec)
         error = assert_raise RuntimeError, fn -> Tenet.finish!(handle) end
-        assert error.message == "#{spec}: Quint run failed: :invalid_output"
+        assert error.message == "#{spec}: Quint run failed#{reason}"
       end
     end
 
