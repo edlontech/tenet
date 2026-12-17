@@ -10,6 +10,24 @@ defmodule Tenet do
   @opaque observation :: reference()
 
   @doc """
+  Generates and checks command sequences against fresh fixtures with Quint.
+
+  Supply `:model` and `:contract` paths (possibly the same), a nonnegative
+  integer `:seed`, and `:samples` and `:steps` in `1..1000`. `:command`
+  translates one non-initial ITF state into one command. `:run` receives a
+  whole list, runs it in order on a fresh fixture, synchronizes, cleans up and
+  returns 1 to 1,000 projected events. Both functions run in the caller.
+
+  Returns `:ok` only if all histories pass. `:complete` defaults to `false`.
+  The first violation raises `ExUnit.AssertionError`. Only then, if `:save_to`
+  is supplied, Tenet tries to save all commands without replacing a file.
+  Generation, translation, capture and checker errors raise `RuntimeError`;
+  exceptions from `:run` propagate unchanged. Invalid options raise `ArgumentError`.
+  """
+  @spec explore!(keyword()) :: :ok
+  defdelegate explore!(opts), to: Tenet.Exploration
+
+  @doc """
   Loads a v1 command file without running a fixture or starting Quint.
 
   Returns ordered lists such as `["acquire", 2]` and `["tick"]`. Validate
