@@ -15,7 +15,8 @@ defmodule Tenet.Failure do
         location(failure),
         if(is_binary(assertion.message), do: assertion.message),
         history(failure),
-        replay_hint(failure)
+        replay_hint(failure),
+        scenario(failure)
       ]
       |> Enum.reject(&is_nil/1)
       |> Enum.join("\n")
@@ -26,6 +27,21 @@ defmodule Tenet.Failure do
       left: evidence(assertion.left),
       right: evidence(assertion.right)
   end
+
+  defp scenario(%{scenario: %{} = context}) do
+    "Discovery: seed #{context.seed} · sample #{context.sample} · #{context.command_count} commands\n" <>
+      save_status(context.save)
+  end
+
+  defp scenario(_), do: nil
+
+  defp save_status(:disabled), do: "Command save not requested"
+  defp save_status({:saved, path}), do: "Commands saved to #{inspect(path)}"
+
+  defp save_status({:failed, reason}) when is_atom(reason),
+    do: "Commands not saved: #{inspect(reason)}"
+
+  defp save_status({:failed, _}), do: "Commands not saved"
 
   defp position(%{phase: :initial}), do: "initial state"
   defp position(%{phase: :completion, trace: []}), do: "completion after 0 events"

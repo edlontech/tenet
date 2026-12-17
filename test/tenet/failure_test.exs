@@ -89,6 +89,38 @@ defmodule Tenet.FailureTest do
     assert report(trace: List.duplicate(:a, 512)) =~ "original fixture"
   end
 
+  test "event numbers are not command numbers" do
+    for {save, expected} <- [
+          {:disabled, "not requested"},
+          {{:saved, "regression.json"}, "Commands saved to"},
+          {{:failed, :eexist}, "not saved: :eexist"},
+          {{:failed, {:unknown, "SECRET"}}, "not saved"}
+        ] do
+      context = %{seed: 9, sample: 0, command_count: 16, save: save}
+
+      error =
+        assert_raise ExUnit.AssertionError, fn ->
+          Tenet.Replay.finish_quint!(
+            "q.qnt",
+            @failure.trace,
+            false,
+            {:violation, 2, "bad removal"},
+            context
+          )
+        end
+
+      assert error.message =~ "event 2 · bad removal"
+      assert error.message =~ "seed 9 · sample 0 · 16 commands"
+      assert error.message =~ expected
+      assert error.message =~ "Replay: Tenet.replay!"
+      refute error.message =~ "SECRET"
+
+      if match?({:saved, _}, save),
+        do: assert(error.message =~ "regression.json"),
+        else: refute(error.message =~ "Commands saved to")
+    end
+  end
+
   defp report(fields) do
     error =
       assert_raise ExUnit.AssertionError, fn ->

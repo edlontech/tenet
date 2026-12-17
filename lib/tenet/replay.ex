@@ -35,30 +35,8 @@ defmodule Tenet.Replay do
 
   @spec check!(Tenet.trace(), {Tenet.contract(), boolean()}) :: :ok
   def check!(trace, {path, complete}) when is_binary(path) do
-    case Tenet.Quint.check(path, trace, complete) do
-      :ok ->
-        :ok
-
-      {:violation, index, rule} ->
-        {phase, index} =
-          cond do
-            index == -1 -> {:initial, nil}
-            index > length(trace) -> {:completion, nil}
-            true -> {:event, index}
-          end
-
-        Failure.raise_assertion!(%{
-          contract: path,
-          rule: rule,
-          phase: phase,
-          index: index,
-          trace: trace,
-          complete: complete
-        })
-
-      {:error, {stage, reason}} ->
-        raise "#{path}: Quint #{stage} failed: #{inspect(reason)}"
-    end
+    result = Tenet.Quint.check(path, trace, complete)
+    finish_quint!(path, trace, complete, result, nil)
   end
 
   def check!(trace, {contract, complete}) do
@@ -79,6 +57,42 @@ defmodule Tenet.Replay do
     if complete, do: run_checks(checks, :completion, nil, final, context)
     :ok
   end
+
+  @doc "Raises from an existing checker result, without running Quint again."
+  @spec finish_quint!(Path.t(), Tenet.trace(), boolean(), Tenet.Quint.result(), map() | nil) ::
+          :ok
+  def finish_quint!(_, _, _, :ok, _), do: :ok
+
+  def finish_quint!(path, trace, complete, {:violation, index, rule}, context) do
+    {phase, index} =
+      cond do
+        index == -1 -> {:initial, nil}
+        index > length(trace) -> {:completion, nil}
+        true -> {:event, index}
+      end
+
+    Failure.raise_assertion!(%{
+      contract: path,
+      rule: rule,
+      phase: phase,
+      index: index,
+      trace: trace,
+      complete: complete,
+      scenario: context
+    })
+  end
+
+  def finish_quint!(path, _, _, {:error, {:search, {reason, i}}}, context) do
+    position = if i == 0, do: "initialization", else: "event #{i}"
+    raise "#{path}: Quint search #{reason} at #{position}#{campaign(context)}"
+  end
+
+  def finish_quint!(path, _, _, {:error, {stage, reason}}, context) do
+    raise "#{path}: Quint #{stage} failed: #{inspect(reason)}#{campaign(context)}"
+  end
+
+  defp campaign(nil), do: ""
+  defp campaign(context), do: " · seed #{context.seed} · sample #{context.sample}"
 
   defp callback!(context, callback, args) do
     apply(context.contract, callback, args)

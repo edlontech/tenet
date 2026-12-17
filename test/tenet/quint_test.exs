@@ -101,6 +101,37 @@ defmodule Tenet.QuintTest do
       end
     end
 
+    test "replay has no scenario footer", %{tmp_dir: dir, spec: spec} do
+      assert :ok = Tenet.Replay.finish_quint!(spec, [], false, :ok, nil)
+      executable(dir, ~S|printf '1\n"stop"\n'|)
+      error = assert_raise ExUnit.AssertionError, fn -> Tenet.replay!([:a], contract: spec) end
+
+      assert error.message == """
+             #{inspect(spec)} · event 1 · stop
+             History: :a
+             Replay: Tenet.replay!([:a], contract: #{inspect(spec)}, complete: false)\
+             """
+    end
+
+    test "search stops without a verdict", %{spec: spec} do
+      context = %{seed: 7, sample: 1, command_count: 2, save: :disabled}
+
+      for {reason, i, position} <- [
+            {:invalid_model, 0, "initialization"},
+            {:inconclusive, 2, "event 2"}
+          ] do
+        error =
+          assert_raise RuntimeError, fn ->
+            result = {:error, {:search, {reason, i}}}
+            Tenet.Replay.finish_quint!(spec, [:a, :b], false, result, context)
+          end
+
+        assert error.message =~ "search #{reason} at #{position}"
+        assert error.message =~ "seed 7 · sample 1"
+        refute error.message =~ "violation"
+      end
+    end
+
     test "search position crosses a digit boundary", %{tmp_dir: dir, spec: spec} do
       executable(dir, ~S|printf '%s\n' '-10' '"tenet:inconclusive"'|)
 
