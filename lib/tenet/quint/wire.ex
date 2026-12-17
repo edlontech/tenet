@@ -3,7 +3,7 @@ defmodule Tenet.Quint.Wire do
 
   @limit 64 * 1024
   @max_integer 9_007_199_254_740_991
-  @projections ~r/\A[ \t\r\n]*(-1|0|[1-9][0-9]*)[ \t]*\r?\n[ \t\r\n]*("[^\r\n]*")[ \t\r\n]*\z/
+  @projections ~r/\A[ \t\r\n]*(0|-?[1-9][0-9]*)[ \t]*\r?\n[ \t\r\n]*("[^\r\n]*")[ \t\r\n]*\z/
 
   @doc "Builds the pure checker expression, reporting invalid events by 1-based position."
   @spec encode([term()], boolean()) :: {:ok, String.t()} | {:error, term()}
@@ -21,7 +21,7 @@ defmodule Tenet.Quint.Wire do
   def decode(output, count, complete)
       when is_binary(output) and is_integer(count) and count >= 0 and is_boolean(complete) do
     with {:ok, number, rule} <- projections(output),
-         true <- byte_size(number) <= max(2, byte_size(Integer.to_string(count + 1))) do
+         true <- byte_size(number) <= byte_size(Integer.to_string(-2 - count)) do
       verdict(String.to_integer(number), rule, count, complete)
     else
       _ -> {:error, :invalid_output}
@@ -41,6 +41,14 @@ defmodule Tenet.Quint.Wire do
   end
 
   defp verdict(0, "", _, _), do: :ok
+
+  defp verdict(index, label, count, _) when index <= -2 and index >= -2 - count do
+    case label do
+      "tenet:inconclusive" -> {:error, {:search, {:inconclusive, -2 - index}}}
+      "tenet:invalid_model" -> {:error, {:search, {:invalid_model, -2 - index}}}
+      _ -> {:error, :invalid_verdict}
+    end
+  end
 
   defp verdict(index, rule, count, complete)
        when rule != "" and

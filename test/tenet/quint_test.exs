@@ -101,6 +101,29 @@ defmodule Tenet.QuintTest do
       end
     end
 
+    test "search position crosses a digit boundary", %{tmp_dir: dir, spec: spec} do
+      executable(dir, ~S|printf '%s\n' '-10' '"tenet:inconclusive"'|)
+
+      assert Tenet.Quint.check(spec, List.duplicate(:delta, 8), false) ==
+               {:error, {:search, {:inconclusive, 8}}}
+    end
+
+    test "search is not decode", %{tmp_dir: dir, spec: spec, log: log} do
+      events = [:a, :b, :c]
+      executable(dir, ~S|printf '%s\n' '-5' '"tenet:invalid_model"'|)
+      assert Tenet.Quint.check(spec, events, true) == {:error, {:search, {:invalid_model, 3}}}
+      handle = observe({log, events}, using: Recorded, contract: spec)
+
+      for check <- [
+            fn -> Tenet.replay!(events, contract: spec) end,
+            fn -> Tenet.finish!(handle) end
+          ] do
+        assert_raise RuntimeError, ~r/search.*invalid_model.*3/, check
+      end
+
+      assert Agent.get(log, & &1) == [:attached, :drained, :detached]
+    end
+
     test "CLI failures and malformed results stay backend errors", %{
       tmp_dir: dir,
       spec: spec,

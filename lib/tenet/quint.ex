@@ -12,12 +12,18 @@ defmodule Tenet.Quint do
   from 1, `(-1, rule)` for a bad initial state, or `(length + 1, rule)` for a
   failed final check when `complete` is true.
 
+  For a search that cannot give a verdict, return `(-2 - i, "tenet:inconclusive")`
+  or `(-2 - i, "tenet:invalid_model")`, where `i` is 0 for initialization
+  or the 1-based position of an event. Neither result is a violation.
+
   Each check starts one `quint repl` process on the Rust backend and reads
   the model from disk. See `Tenet.Quint.CLI` for the limits.
   """
 
   alias Tenet.Quint.CLI
   alias Tenet.Quint.Wire
+
+  @type result :: :ok | {:violation, integer(), String.t()} | {:error, {atom(), term()}}
 
   @doc "Returns the absolute model path. Raises `ArgumentError` if the model or `quint` is unusable."
   @spec prepare!(Path.t()) :: Path.t()
@@ -34,11 +40,10 @@ defmodule Tenet.Quint do
   @doc """
   Checks one trace with one checker process.
 
-  An error is `{stage, cause}` with stage `:encode`, `:run` or `:decode`. It
+  An error is `{stage, cause}` with stage `:encode`, `:run`, `:decode` or `:search`. It
   means no verdict was obtained, never that the trace passed.
   """
-  @spec check(Path.t(), [term()], boolean()) ::
-          :ok | {:violation, integer(), String.t()} | {:error, term()}
+  @spec check(Path.t(), [term()], boolean()) :: result()
   def check(path, events, complete) do
     with {:ok, expression} <- stage(:encode, Wire.encode(events, complete)),
          {:ok, output} <- stage(:run, CLI.run(path, expression)) do
@@ -46,6 +51,7 @@ defmodule Tenet.Quint do
     end
   end
 
+  defp stage(:decode, {:error, {:search, _}} = result), do: result
   defp stage(name, {:error, reason}), do: {:error, {name, reason}}
   defp stage(_, result), do: result
 end

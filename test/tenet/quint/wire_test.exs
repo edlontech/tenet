@@ -33,6 +33,29 @@ defmodule Tenet.Quint.WireTest do
     end
   end
 
+  test "search positions include initialization but not completion" do
+    for reason <- [:invalid_model, :inconclusive] do
+      label = "tenet:#{reason}"
+      decode = fn n -> Wire.decode(~s|#{n}\n"#{label}"|, 3, true) end
+      assert decode.(-2) == {:error, {:search, {reason, 0}}}
+      assert decode.(-5) == {:error, {:search, {reason, 3}}}
+      assert decode.(-1) == {:violation, -1, label}
+      assert decode.(3) == {:violation, 3, label}
+      assert {:error, :invalid_verdict} = decode.(-6)
+
+      for n <- ["-02", "-0", String.duplicate("9", 5000)],
+          do: assert({:error, :invalid_output} = decode.(n))
+    end
+
+    for data <- [
+          ~s|-2\n"inconclusive"|,
+          ~s|-2\n"tenet:inconclusive"extra|,
+          ~s|-2\n"tenet:invalid_model|
+        ] do
+      assert Wire.decode(data, 0, true) in [{:error, :invalid_output}, {:error, :invalid_verdict}]
+    end
+  end
+
   test "trailing output invalidates the verdict" do
     for output <- [
           "0\n\"\"\nextra",
