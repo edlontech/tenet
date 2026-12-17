@@ -43,8 +43,11 @@ defmodule Tenet.Quint.Inputs do
   end
 
   defp read!(path, sample, steps) do
-    with {:ok, data} when is_binary(data) and byte_size(data) <= @limit <-
-           File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1)),
+    # Tenet named this file inside its own private temporary directory.
+    # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
+    read = File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1))
+
+    with {:ok, data} when is_binary(data) and byte_size(data) <= @limit <- read,
          {:ok,
           %{
             "#meta" => %{"status" => "ok"},
@@ -74,9 +77,14 @@ defmodule Tenet.Quint.Inputs do
 
   defp translate_step!(state, command, sample, step) do
     input = command.(state)
-    {:ok, _} = Scenario.encode([input])
-    input
+
+    case Scenario.encode([input]) do
+      {:ok, _} -> input
+      {:error, _} -> raise "translation failed at sample #{sample}, step #{step}"
+    end
   rescue
+    # Not reraise: the original message and stacktrace arguments can carry ITF data.
+    # credo:disable-for-next-line Credo.Check.Warning.RaiseInsideRescue
     _ -> raise "translation failed at sample #{sample}, step #{step}"
   end
 end
