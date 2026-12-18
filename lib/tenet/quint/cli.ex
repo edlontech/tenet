@@ -69,6 +69,24 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
+  @entry Path.expand("../../../quint/discovery/discovery.qnt", __DIR__)
+  @doc false
+  def entry, do: @entry
+
+  @spec batch(Path.t(), binary()) :: {:ok, binary()} | {:error, atom()}
+  def batch(@entry, input) when byte_size(input) <= @max_output do
+    with true <- Regex.match?(~r/\Abatch\([\[\]0-9,\-]+\)\n\.exit\n\z/, input),
+         {:ok, path, command} <- preflight(@entry),
+         {:ok, _} = result <-
+           invoke(command, ["repl", "-q", "--backend=rust", "-r", path <> "::discovery"], input) do
+      result
+    else
+      _ -> {:error, :batch_failed}
+    end
+  end
+
+  def batch(_, _), do: {:error, :invalid_input}
+
   defp invoke(command, args, input) do
     owner = self()
 
