@@ -151,7 +151,7 @@ defmodule Tenet.Quint.CLI do
         argv = args ++ ["--out=#{out}", "--out-itf=#{itf}"]
 
         with :ok <- File.chmod(dir, 0o700),
-             {:ok, code, _} <- execute(command, argv, :eof, owner),
+             {:ok, code, _} <- execute(command, argv, :eof, owner, cd: dir),
              {:ok, stage} <- Artifact.read(out) do
           trace =
             case Artifact.read(itf) do
@@ -175,8 +175,8 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
-  defp execute(command, args, input, owner) do
-    options = [:stdin, :stdout, {:stderr, :stdout}, :monitor, {:group, 0}, :kill_group]
+  defp execute(command, args, input, owner, extra \\ []) do
+    options = [:stdin, :stdout, {:stderr, :stdout}, :monitor, {:group, 0}, :kill_group] ++ extra
 
     with {:ok, _pid, os_pid} <- :exec.run([command | args], options) do
       try do

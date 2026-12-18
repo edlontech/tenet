@@ -15,6 +15,7 @@ defmodule Tenet.Quint.Verification do
          true <- Enum.all?(flags, &valid?/1),
          {:ok, {code, stage, itf}} <- CLI.verify(path, argv(query, flags)) do
       fields = describe(query, flags)
+      fields = if name?(stage["main"]), do: %{fields | main: stage["main"]}, else: fields
       {:ok, {Map.merge(fields, decode(query, code, stage)), itf}}
     else
       {:error, {_, _}} = error -> error
@@ -109,6 +110,14 @@ defmodule Tenet.Quint.Verification do
         {:unknown, :unknown}
     end
   end
+
+  # Quint 0.35 also reports Apalache deadlocks as violations, even with a named invariant.
+  defp decode(_, 1, %{
+         "stage" => "verifying",
+         "status" => "violation",
+         "message" => "reached a deadlock"
+       }),
+       do: %{status: :error, stage: :verification, reason: :deadlock}
 
   defp decode(q, code, %{"stage" => "verifying", "status" => status, "errors" => []} = s) do
     case verdict(q, code, status, s) do
