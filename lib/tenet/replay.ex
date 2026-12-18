@@ -40,8 +40,28 @@ defmodule Tenet.Replay do
   end
 
   def check!(trace, {contract, complete}) do
+    evaluate(trace, contract, complete, :raise)
+  end
+
+  @doc "Returns the first failed native check without exporting assertion data."
+  @spec native_result(Tenet.trace(), module(), boolean()) ::
+          :ok
+          | {:violation, String.t(), :initial | :event | :completion, pos_integer() | nil}
+          | {:error, atom()}
+  def native_result(trace, contract, complete) do
+    ref = make_ref()
+
+    try do
+      evaluate(trace, contract, complete, ref)
+    catch
+      :throw, {^ref, result} -> result
+      _, _ -> {:error, :callback_failed}
+    end
+  end
+
+  defp evaluate(trace, contract, complete, mode) do
     checks = Enum.group_by(contract.__tenet_checks__(), &elem(&1, 0))
-    context = %{contract: contract, trace: trace, complete: complete, index: nil}
+    context = %{contract: contract, trace: trace, complete: complete, index: nil, mode: mode}
     initial = callback!(context, :initial_state, [])
     run_checks(checks, :initial, nil, initial, context)
 
@@ -156,6 +176,10 @@ defmodule Tenet.Replay do
           ExUnit.AssertionError.t()
         ) ::
           no_return()
+  defp violation!(%{mode: ref, index: index}, phase, name, _, _) when is_reference(ref) do
+    throw({ref, {:violation, name, if(index, do: :event, else: phase), index}})
+  end
+
   defp violation!(context, phase, name, location, assertion) do
     Failure.raise_assertion!(
       Map.merge(context, %{phase: phase, rule: name, location: location, assertion: assertion})
