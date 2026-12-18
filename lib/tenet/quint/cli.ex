@@ -16,6 +16,7 @@ defmodule Tenet.Quint.CLI do
   the VM dies. `:erlexec` needs `SHELL` set and extra options to run as root.
   """
 
+  alias Tenet.ModelChecking.Artifact
   alias Tenet.Quint.Wire
 
   @max_output 64 * 1024
@@ -95,6 +96,26 @@ defmodule Tenet.Quint.CLI do
 
   def batch(_, _), do: {:error, :invalid_input}
 
+  @doc "Runs one verification with validated flags, retaining the stage on nonzero exits."
+  @spec verify(Path.t(), [String.t()]) ::
+          {:ok, {non_neg_integer(), map(), :missing | {:ok, map()} | {:error, atom()}}}
+          | {:error, {atom(), atom()}}
+  def verify(path, args) do
+    with true <-
+           is_binary(path) and Path.extname(path) == ".qnt" and
+             not String.contains?(path, ["\0", "\n", "\r"]),
+         absolute = Path.expand(path),
+         true <- File.regular?(absolute),
+         {:ok, command} <- executable(),
+         {:ok, _} = result <- invoke(command, ["verify", absolute | args], :verify) do
+      result
+    else
+      false -> {:error, {:model, :invalid_path}}
+      {:error, reason} when is_atom(reason) -> {:error, {:transport, reason}}
+      _ -> {:error, {:transport, :checker_failed}}
+    end
+  end
+
   defp invoke(command, args, input) do
     owner = self()
 
@@ -102,7 +123,7 @@ defmodule Tenet.Quint.CLI do
     {pid, ref} =
       spawn_monitor(fn ->
         monitor = Process.monitor(owner)
-        result = execute(command, args, input, monitor)
+        result = worker(command, args, input, monitor)
         send(owner, {self(), result})
       end)
 
@@ -116,12 +137,55 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
+  defp worker(command, args, :verify, owner) do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "tenet-verify-#{System.pid()}-#{System.unique_integer([:positive])}"
+      )
+
+    with :ok <- File.mkdir(dir) do
+      try do
+        out = Path.join(dir, "result.json")
+        itf = Path.join(dir, "trace.itf.json")
+        argv = args ++ ["--out=#{out}", "--out-itf=#{itf}"]
+
+        with :ok <- File.chmod(dir, 0o700),
+             {:ok, code, _} <- execute(command, argv, :eof, owner),
+             {:ok, stage} <- Artifact.read(out) do
+          trace =
+            case Artifact.read(itf) do
+              {:error, :enoent} -> :missing
+              result -> result
+            end
+
+          {:ok, {code, stage, trace}}
+        end
+      after
+        File.rm_rf(dir)
+      end
+    end
+  end
+
+  defp worker(command, args, input, owner) do
+    case execute(command, args, input, owner) do
+      {:ok, 0, output} -> {:ok, output}
+      {:ok, code, output} -> {:error, quint_error(output) || {:exit_status, code}}
+      error -> error
+    end
+  end
+
   defp execute(command, args, input, owner) do
     options = [:stdin, :stdout, {:stderr, :stdout}, :monitor, {:group, 0}, :kill_group]
 
     with {:ok, _pid, os_pid} <- :exec.run([command | args], options) do
       try do
-        if input, do: :exec.send(os_pid, IO.iodata_to_binary(input))
+        case input do
+          nil -> :ok
+          :eof -> :exec.send(os_pid, :eof)
+          data -> :exec.send(os_pid, IO.iodata_to_binary(data))
+        end
+
         collect(os_pid, owner, "")
       after
         # Refused once the CLI has exited. Either way erlexec then stops the rest of its group.
@@ -141,11 +205,11 @@ defmodule Tenet.Quint.CLI do
         collect(os_pid, owner, output <> data)
 
       {:DOWN, ^os_pid, :process, _, :normal} ->
-        {:ok, output}
+        {:ok, 0, output}
 
       {:DOWN, ^os_pid, :process, _, {:exit_status, status}} ->
         case :exec.status(status) do
-          {:status, code} -> {:error, quint_error(output) || {:exit_status, code}}
+          {:status, code} -> {:ok, code, output}
           {:signal, signal, _core} -> {:error, {:signal, signal}}
         end
 
