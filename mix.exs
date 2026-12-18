@@ -7,10 +7,15 @@ defmodule Tenet.MixProject do
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
-      dialyzer: [plt_add_apps: [:ex_unit]],
+      elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
+      tenet_targets: targets(Mix.env()),
+      dialyzer: [plt_add_apps: [:ex_unit, :mix]],
       deps: deps()
     ]
   end
+
+  defp targets(:test), do: %{"lifecycle" => Tenet.LifecycleTarget, "broken" => Tenet.BrokenTarget}
+  defp targets(_), do: %{}
 
   # Run "mix help compile.app" to learn about applications.
   def application do
