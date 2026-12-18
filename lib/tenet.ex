@@ -10,6 +10,22 @@ defmodule Tenet do
   @opaque observation :: reference()
 
   @doc """
+  Mines observations with Quint. Returns a v1 discovery report, not a proof.
+
+  Pass a list of nonempty event lists (prefixes unless `complete: true`).
+  `identity: (event -> integer)` groups by synthetic ID within each trace.
+  Supply `initial:` and `project: (event, facts -> facts)` together for extra
+  boolean or integer facts. For a trusted model path, supply `seed:`, `samples:`
+  and `steps:`, optionally `project: (state -> facts)` and `terminal?: (state -> boolean)`.
+
+  `families:` defaults to `[:conservation, :exclusion, :implication, :precedence,
+  :monotonicity]`. `assumptions:` labels are supplied by the caller. Keep the
+  report in memory for challenges. Use `Tenet.Discovery.Report.public/1` for JSON.
+  """
+  @spec discover([trace()] | Path.t(), keyword()) :: map()
+  defdelegate discover(source, opts \\ []), to: Tenet.Discovery
+
+  @doc """
   Generates and checks command sequences against fresh fixtures with Quint.
 
   Supply `:model` and `:contract` paths (possibly the same), a nonnegative

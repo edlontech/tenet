@@ -1,5 +1,7 @@
 defmodule Tenet.Discovery.Projection do
   @moduledoc false
+  alias Tenet.Quint
+  alias Tenet.Quint.Inputs
   alias Tenet.Quint.Wire
   @max 9_007_199_254_740_991
   @common [:complete, :assumptions]
@@ -32,8 +34,8 @@ defmodule Tenet.Discovery.Projection do
 
     groups =
       path
-      |> Tenet.Quint.prepare!()
-      |> Tenet.Quint.Inputs.fold_states!(opts, [], fn states, i, acc ->
+      |> Quint.prepare!()
+      |> Inputs.fold_states!(opts, [], fn states, i, acc ->
         [walk(states, i + 1, project, terminal) | acc]
       end)
       |> Enum.reverse()
@@ -110,7 +112,7 @@ defmodule Tenet.Discovery.Projection do
 
     Enum.each(corpus, fn trace ->
       true = length(trace) in 1..1000
-      Enum.each(trace, fn event -> {:ok, _} = Wire.encode([event], false) end)
+      true = Enum.all?(trace, &match?({:ok, _}, Wire.encode([&1], false)))
     end)
 
     corpus
@@ -147,22 +149,27 @@ defmodule Tenet.Discovery.Projection do
     groups =
       traces
       |> Enum.with_index(1)
-      |> Enum.flat_map(fn {events, trace} ->
-        events
-        |> Enum.with_index(1)
-        |> partition(plan.identity)
-        |> Enum.map(fn {id, items} ->
-          {steps, _} =
-            Enum.map_reduce(items, plan.initial, fn {event, pos}, state ->
-              facts = if plan.project, do: plan.project.(event, state), else: state
-              {{tag(event), pos, facts}, facts}
-            end)
-
-          {trace, id, length(events), Keyword.get(opts, :complete, false), plan.initial, steps}
-        end)
-      end)
+      |> Enum.flat_map(&trace_groups(&1, plan, Keyword.get(opts, :complete, false)))
 
     evidence(groups, plan, opts, :elixir_trace)
+  end
+
+  defp trace_groups({events, trace}, plan, complete) do
+    n = length(events)
+    project = plan.project || fn _, state -> state end
+
+    events
+    |> Enum.with_index(1)
+    |> partition(plan.identity)
+    |> Enum.map(fn {id, items} ->
+      {steps, _} =
+        Enum.map_reduce(items, plan.initial, fn {event, pos}, state ->
+          facts = project.(event, state)
+          {{tag(event), pos, facts}, facts}
+        end)
+
+      {trace, id, n, complete, plan.initial, steps}
+    end)
   end
 
   defp partition(items, nil), do: [{nil, items}]
@@ -217,7 +224,7 @@ defmodule Tenet.Discovery.Projection do
       groups: histories,
       positions: positions,
       assumptions: Enum.map(Keyword.get(opts, :assumptions, []), &to_string/1),
-      limits: %{traces: 1000, events: 1000, candidates: 10000, bytes: 65536},
+      limits: %{traces: 1000, events: 1000, candidates: 10_000, bytes: 65_536},
       limitations: limits
     }
   end
