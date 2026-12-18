@@ -2,7 +2,7 @@ defmodule Tenet.Quint.Verification do
   @moduledoc false
   alias Tenet.Quint.CLI
 
-  @owned ~W(input main init step backend max-steps invariant invariants temporal observation
+  @owned ~W(input main init step backend max-steps random-transitions invariant invariants temporal observation
             observations search-observations inductive-invariant synthesize-invariant proofs out out-itf help version)
   @invalid {:error, {:options, :invalid_query}}
 
@@ -15,8 +15,13 @@ defmodule Tenet.Quint.Verification do
          true <- Enum.all?(flags, &valid?/1),
          {:ok, {code, stage, itf}} <- CLI.verify(path, argv(query, flags)) do
       fields = describe(query, flags)
-      fields = if name?(stage["main"]), do: %{fields | main: stage["main"]}, else: fields
-      {:ok, {Map.merge(fields, decode(query, code, stage)), itf}}
+      main = Map.get(stage, "main", fields.main)
+
+      if main == fields.main or (fields.main == :unknown and name?(main)) do
+        {:ok, {Map.merge(%{fields | main: main}, decode(query, code, stage)), itf}}
+      else
+        {:ok, {Map.merge(fields, ambiguous()), itf}}
+      end
     else
       {:error, {_, _}} = error -> error
       _ -> @invalid
@@ -32,13 +37,17 @@ defmodule Tenet.Quint.Verification do
     do: valid?({:backend, to_string(b)})
 
   defp valid?({:backend, b}), do: is_binary(b) and Regex.match?(~r/\A[\w][\w.-]*\z/, b)
-  defp valid?({:quint, extras}), do: is_list(extras) and Enum.all?(extras, &extra?/1)
+  defp valid?({:quint, extras}), do: proper_list?(extras) and Enum.all?(extras, &extra?/1)
   defp valid?({_, s}), do: name?(s)
 
+  defp proper_list?(values), do: is_list(values) and not List.improper?(values)
+
   defp extra?({key, value}) when is_binary(key) do
+    values = List.wrap(value)
+
     Regex.match?(~r/\A[a-z][a-z0-9]+(-[a-z0-9]+)*\z/, key) and
       String.replace_leading(key, "no-", "") not in @owned and
-      value != [] and Enum.all?(List.wrap(value), &scalar?/1) and not is_nil(value)
+      values != [] and proper_list?(values) and Enum.all?(values, &scalar?/1)
   end
 
   defp extra?(_), do: false
@@ -134,7 +143,17 @@ defmodule Tenet.Quint.Verification do
   defp decode(_, _, _), do: ambiguous()
   defp ambiguous, do: %{status: :error, stage: :verification, reason: :unexpected_result}
 
+  # Quint 0.35 adds a summary even for ordinary negative results. Never infer
+  # a verdict from it, but reject diagnostics inconsistent with the status.
+  defp verdict(_, _, _, %{"messages" => messages}) when messages != [], do: :error
   defp verdict(_, 0, _, %{"message" => _}), do: :error
+
+  defp verdict(_, 1, "violation", %{"message" => message})
+       when message != "found a counterexample", do: :error
+
+  defp verdict(_, 1, "not observed", %{"message" => message})
+       when message != "Observation not reached", do: :error
+
   defp verdict({:observation, _}, _, _, %{"violated" => v}) when v != [], do: :error
 
   defp verdict({type, _}, _, _, %{"reached" => r}) when type != :observation and r != [],

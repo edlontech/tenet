@@ -52,6 +52,11 @@ defmodule Tenet.ReproductionTest do
     refute JSON.encode!(result) =~ "secret"
   end
 
+  test "malformed report assumptions fail before capture" do
+    source = %{@source | assumptions: ["fair" | :bad]}
+    assert %{status: :error, completion: :not_run} = Tenet.reproduce(source, opts())
+  end
+
   test "in-memory evidence must still be JSON data" do
     for invalid <- [~D[2026-12-18], ["value" | :bad_tail]] do
       data = Map.put(@data, "#meta", %{"extra" => invalid})

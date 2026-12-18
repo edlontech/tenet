@@ -15,7 +15,9 @@ defmodule Tenet.ModelChecking do
          {[query], rest} <- Keyword.split(opts, selectors),
          {metadata, flags} <- Keyword.split(rest, [:assumptions, :save_to]),
          {:ok, meta} <- Keyword.validate(metadata, assumptions: [], save_to: nil),
-         true <- is_list(meta[:assumptions]) and Enum.all?(meta[:assumptions], &label?/1),
+         assumptions = meta[:assumptions],
+         true <- is_list(assumptions) and not List.improper?(assumptions),
+         true <- Enum.all?(assumptions, &label?/1),
          true <- is_nil(meta[:save_to]) or (label?(meta[:save_to]) and is_binary(meta[:save_to])),
          {:ok, hash} <- digest(path),
          {:ok, {result, itf}} <- Verification.run(path, query, flags) do
@@ -24,7 +26,7 @@ defmodule Tenet.ModelChecking do
           kind: kind,
           model: Path.basename(path),
           sha256: hash,
-          assumptions: Enum.map(meta[:assumptions], &to_string/1)
+          assumptions: Enum.map(assumptions, &to_string/1)
         })
 
       fields |> report(itf) |> save(meta[:save_to])

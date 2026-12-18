@@ -74,15 +74,20 @@ defmodule Tenet.Reproduction do
   defp query_label(%{"label" => label}), do: label
   defp query_label(_), do: nil
 
+  defp assumptions(nil), do: {:ok, []}
+
+  defp assumptions(labels) do
+    if is_list(labels) and not List.improper?(labels),
+      do: {:ok, Enum.filter(labels, &label?/1)},
+      else: {:error, {:source, :invalid_assumptions}}
+  end
+
   defp describe(info, config) do
     artifact = if label?(info[:label]), do: info.label
-
-    assumptions =
-      if is_list(info[:assumptions]), do: Enum.filter(info.assumptions, &label?/1), else: []
-
     target = config[:target] || artifact
 
-    if target do
+    with {:ok, assumptions} <- assumptions(info[:assumptions]),
+         true <- not is_nil(target) do
       {:ok,
        %{
          source: info.source,
@@ -93,7 +98,8 @@ defmodule Tenet.Reproduction do
          scope: if(info[:scope] in [:bounded, :finite_instance], do: info.scope, else: :unknown)
        }}
     else
-      {:error, {:options, :missing_target}}
+      false -> {:error, {:options, :missing_target}}
+      error -> error
     end
   end
 

@@ -13,6 +13,31 @@ defmodule Tenet.ModelCheckingTest do
     "states" => [%{"x" => "private state"}]
   }
 
+  test "simulation cannot stand in for verification or witness search", %{tmp_dir: dir} do
+    respond(dir, 0, %{@violation | status: "ok"})
+    opts = [quint: [{"random-transitions", true}]]
+
+    assert %{status: :error, stage: :options} = Tenet.verify(@model, [invariant: "safe"] ++ opts)
+
+    assert %{status: :error, stage: :options} =
+             Tenet.witness(@model, [observation: "ready"] ++ opts)
+
+    refute File.exists?(Path.join(dir, "args"))
+  end
+
+  test "improper lists fail before invoking Quint", %{tmp_dir: dir} do
+    for opts <- [
+          [assumptions: [:fair | :bad]],
+          [quint: [{"verbosity", 1} | :bad]],
+          [quint: [{"state-constraints", ["smallQueue" | :bad]}]]
+        ] do
+      assert %{status: :error, stage: :options} =
+               Tenet.verify(@model, [invariant: "safe"] ++ opts)
+    end
+
+    refute File.exists?(Path.join(dir, "args"))
+  end
+
   test "one selector one search", %{tmp_dir: dir} do
     respond(dir, 0, %{@violation | status: "ok"}, @itf)
 
@@ -39,6 +64,23 @@ defmodule Tenet.ModelCheckingTest do
 
     assert File.read!(Path.join(dir, "args")) ==
              String.duplicate("verify\n#{Path.expand(@model)}\n--invariant=safe\n", 2)
+  end
+
+  test "a different main cannot replace the requested module", %{tmp_dir: dir} do
+    respond(dir, 0, Map.merge(@violation, %{status: "ok", main: "other"}))
+
+    assert %{status: :error, main: "lifecycle", stage: :verification} =
+             Tenet.verify(@model, invariant: "safe", main: "lifecycle")
+  end
+
+  test "a timeout cannot authorize a counterexample", %{tmp_dir: dir} do
+    respond(dir, 1, Map.put(@violation, :message, "timeout"), @itf)
+    assert %{status: :error, trace: :none} = Tenet.verify(@model, invariant: "safe")
+  end
+
+  test "an interrupted diagnostic cannot authorize a completed miss", %{tmp_dir: dir} do
+    respond(dir, 1, Map.merge(@violation, %{status: "not observed", message: "interrupted"}))
+    assert %{status: :error} = Tenet.witness(@model, observation: "ready")
   end
 
   test "a missing trace cannot erase a finding", %{tmp_dir: dir} do
