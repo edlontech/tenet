@@ -9,8 +9,33 @@ defmodule Tenet.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       tenet_targets: targets(Mix.env()),
+      docs: docs(),
       dialyzer: [plt_add_apps: [:ex_unit, :mix]],
       deps: deps()
+    ]
+  end
+
+  defp docs do
+    guides = ~w(
+      guides/getting-started.md
+      guides/contracts-and-replay.md
+      guides/observing-fixtures.md
+      guides/quint-checker.md
+      guides/discovery-and-challenge.md
+      guides/mix-tasks.md
+      guides/exploration-and-regressions.md
+    )
+
+    [
+      main: "readme",
+      extras: [{"README.md", title: "Overview"} | guides],
+      groups_for_extras: [Guides: guides],
+      # ExDoc flattens extras but keeps relative links in its Markdown output.
+      assets: %{"guides" => "guides"},
+      groups_for_modules: [
+        "Public API": [Tenet, Tenet.Assertions, Tenet.Contract, Tenet.Adapter],
+        Quint: [Tenet.Quint, Tenet.Quint.CLI, Tenet.Quint.Discovery]
+      ]
     ]
   end
 

@@ -1,7 +1,11 @@
 defmodule Tenet do
   @moduledoc """
-  Check a chronological event list using `Tenet.Assertions`, or replay it
-  against a native `Tenet.Contract` or a Quint model, see `Tenet.Quint`.
+  Check a chronological list of events with `Tenet.Assertions`, replay it
+  against a `Tenet.Contract`, or observe a running fixture with `observe/2`.
+  See [Getting Started](guides/getting-started.md) for a first ExUnit test.
+
+  Use `Tenet.Quint` to check traces against a model. You can also discover
+  and challenge hypotheses or run generated commands with `explore!/1`.
   """
 
   @type command :: nonempty_list(String.t() | integer())
@@ -20,7 +24,8 @@ defmodule Tenet do
 
   `families:` defaults to `[:conservation, :exclusion, :implication, :precedence,
   :monotonicity]`. `assumptions:` labels are supplied by the caller. Keep the
-  report in memory for challenges. Use `Tenet.Discovery.Report.public/1` for JSON.
+  report in memory for challenges. Use `Tenet.Discovery.Report.public(report)`
+  to get a data-only copy for JSON.
   """
   @spec discover([trace()] | Path.t(), keyword()) :: map()
   defdelegate discover(source, opts \\ []), to: Tenet.Discovery
