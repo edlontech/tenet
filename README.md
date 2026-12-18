@@ -205,7 +205,77 @@ Requirements and limits:
 - The encoded trace and the checker's output are limited to 64 KiB each. A check has no deadline of its own: the test's ExUnit timeout bounds it, so raise it with `@tag timeout:` for a slow model.
 - There is no fallback to a native contract. A missing executable or unusable model raises `ArgumentError` before the adapter attaches. A load error or any output other than one verdict raises `RuntimeError`. If Quint printed an error, the message shows its first error block: code, message and model line. Model state never appears, and a model line that would include your events is left out.
 
-## From discovery to a native regression
+## Discover hypotheses and challenge them
+
+Discovery asks what held in a sample. Challenge asks whether those **same** properties hold on other observations, or whether the observations satisfy a separately authored contract. Both require the local Quint CLI and Rust backend above, even for Elixir traces. Neither function runs your application, generates a specification, saves a scenario or uploads evidence.
+
+### Start with traces
+
+```elixir
+training = [[{:attach, 1}, {:drain, 1}, {:detach, 1}]]
+report = Tenet.discover(training,
+  identity: &elem(&1, 1), complete: true, assumptions: [:single],
+  families: [:conservation, :precedence])
+
+balance = Enum.find(report.supported, &(&1.expression == "count(attach) = count(detach)"))
+fresh = [[{:attach, 1}, {:attach, 2}, {:drain, 1}, {:detach, 1}, {:drain, 2}, {:detach, 1}]]
+result = Tenet.challenge(report, fresh,
+  only: [balance.key], complete: true, assumptions: [:paired])
+# result.status == :contradicted. Two detaches for 1, none for 2.
+```
+
+The second trace is an injected control, not a Tenet defect. The aggregate counts still balance. In `test/tenet/discovery_integration_test.exs` a probe survives test exit and records both manual and automatic cleanup. Only the held-out copy is relabeled. An independent native assertion catches the same fault on a fresh fixture without Quint.
+
+- Ordinary lists like `[[:attach, :drain], [:attach, :detach]]` need no schema. By default Tenet searches for balances, exclusions, implications, strict precedence and monotone changes. Use `families:` to narrow the search. Counts and “seen” flags come from event tags. Supply `initial: %{live: 0}` and `project: fn event, facts -> ... end` together for extra integer or boolean facts with stable, lowercase atom keys. Projected relationships may follow from your code rather than the system.
+- Synchronize, redact and clean up in your fixture. Use safe names and synthetic integer IDs, never secrets, PIDs or user content. `identity:` partitions **within** a trace, resetting the projector per ID. Without it only aggregate evidence is available. `assumptions:` labels are caller statements, not explanations.
+- Each rule counts one outcome per trace or trace/ID pair, not per trigger. A missing trigger is not applicable. A contradiction beats support. An unresolved requirement or no applicable evidence is inconclusive. Only certify `complete: true` at a known ending. The default is a prefix, independently for training and challenge. Witness positions are 1-based in the original trace; initialization and completion are separate phases.
+- A completed search can have exceptions. Inspect `supported`, `contradicted` and `inconclusive`. Keep the original in-memory report. By default challenge selects supported rules; `only:` can retest an exception by key. JSON from `Tenet.Discovery.Report.public(report)` is data, not an executable plan.
+
+### Start with a model
+
+```elixir
+path = "test/fixtures/explore.qnt"
+walks = Tenet.discover(path, seed: 7, samples: 1, steps: 1,
+  families: [:monotonicity],
+  project: fn state -> %{client: String.to_integer(state["lastClient"]["#bigint"])} end)
+
+Tenet.challenge(walks, [[{:read, 2}, {:read, 1}]],
+  initial: %{client: 0}, project: fn {:read, id}, _ -> %{client: id} end)
+Tenet.challenge(path, [[:one, :one], [:zero, :one]])
+```
+
+A walk includes the initial state, then action tags. Generic `step` may reveal little. A step budget is not completion; supply `terminal?: fn state -> ... end` only with a real terminal predicate. Model samples are not observations or exhaustive proofs. Bridging projected model facts requires matching names and types on actual events. A missing bridge is inconclusive; incompatible types are errors.
+
+Here client order can contradict a trend sampled in one step. The authored bit checker cares about stable replies instead. It accepts constant ones despite predicting zero and reports a **violation** at event 2 of the second history. A path checks the entire `tenet` function, never `only:`. Rechecking a trace is not rerunning the application.
+
+Review a human or agent's `.qnt` draft against the intended requirements, not only the training data. Check decoding, identity scope, initialization, prefix safety and certified endings. Typecheck the draft, test legal alternatives, inject a known failure and challenge it on fresh observations. Separate search exhaustion or invalid models from violations. Keep a confirmed defect as a native regression that reruns the fixture.
+
+### Run a named target
+
+With the test-only dependency above, configure `tenet_targets: %{"lifecycle" => MyApp.Evidence}` in `project/0` in `mix.exs`. Compile the module in the test environment (for example include `test/support` in `elixirc_paths` for `:test`). A target is trusted local code. Use an ordinary fixture, not `observe/2` outside ExUnit.
+
+```elixir
+defmodule MyApp.Evidence do
+  def discover, do: {[[:attach, :drain, :detach], [:attach, :drain_failed, :detach]],
+                     [families: [:precedence]]}
+  def challenge, do: {"test/fixtures/lifecycle.qnt", [[:attach, :drain, :detach, :replay]],
+                      [complete: true]}
+end
+```
+
+The checkout has a compiled test target with this name. Each command stands alone. To challenge candidates instead, return a report built on fixed training data in `challenge/0`, alongside independent histories and options.
+
+```sh
+MIX_ENV=test mix compile
+MIX_ENV=test mix tenet.discover lifecycle --format json
+MIX_ENV=test mix tenet.challenge lifecycle --format json
+```
+
+Omit `--format json` for text. For automation precompile, keep callbacks quiet and require exactly one v1 JSON object and newline on stdout. Reject build chatter or malformed output. Exit codes: **0** completed discovery (including exceptions) or supported challenge, **1** contradiction or violation, **2** inconclusive, invalid model or operational error.
+
+Limits: 1 to 1,000 traces of 1 to 1,000 events, at most 10,000 candidates before filtering, 65,536 bytes per framed mining request and per reply. Tenet pages whole histories and rule blocks, not partial traces. An oversized history fails rather than being truncated. Model campaigns require a nonnegative seed and 1 to 1,000 samples and steps each. These are bounds, not throughput guarantees. Outside ExUnit the caller or CI owns cancellation.
+
+## From exploration to a native regression
 
 `Tenet.explore!/1` runs new inputs against your application. Unlike `Tenet.replay!/2`, it checks **new observations** every time. Quint chooses the requests. Your fixture decides how to execute them. The checker judges the actual replies, not whether they match the simulator's prediction.
 
@@ -260,7 +330,7 @@ end
 
 A v1 file contains only `{"version":1,"commands":[["read",2],["read",1]]}` in this example. The limit is 65,536 bytes and 1 to 1,000 commands, each with a string tag matching `[a-z][a-z0-9_]*` and zero or more integers of magnitude at most 9,007,199,254,740,991. Loading validates the data, not its meaning. The untagged test supplies the fixture and assertion itself and needs no Quint or earlier test run.
 
-Discovery requires trusted local generator and checker paths, a nonnegative integer `seed` and `samples` and `steps` each in `1..1000`. One `quint run` generates the corpus; each history gets its own check. A walk can be shorter than `steps`. Missing walks, invalid ITF or files over 8 MiB fail the run. `complete: false` is the default.
+Exploration requires trusted local generator and checker paths, a nonnegative integer `seed` and `samples` and `steps` each in `1..1000`. One `quint run` generates the corpus; each history gets its own check. A walk can be shorter than `steps`. Missing walks, invalid ITF or files over 8 MiB fail the run. `complete: false` is the default.
 
 There are four checker outcomes. A pass continues to the next sample. A violation stops with `ExUnit.AssertionError`. A model can also report exhausted search `(-2 - i, "tenet:inconclusive")` or an invalid model `(-2 - i, "tenet:invalid_model")`, where `i` is 0 for initialization or the event number starting at 1. Both stop with `RuntimeError`, distinct from CLI and decoding errors. None of these errors, nor an exception from your fixture, saves a scenario.
 
