@@ -2,7 +2,7 @@ defmodule Tenet.Quint.Verification do
   @moduledoc false
   alias Tenet.Quint.CLI
 
-  @owned ~w(input main init step backend max-steps invariant invariants temporal observation
+  @owned ~W(input main init step backend max-steps invariant invariants temporal observation
             observations search-observations inductive-invariant synthesize-invariant proofs out out-itf help version)
   @invalid {:error, {:options, :invalid_query}}
 

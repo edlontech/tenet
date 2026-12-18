@@ -39,6 +39,7 @@ end
 With Quint:
 
 - [Quint Checker](guides/quint-checker.md): check a trace against a `.qnt` model.
+- [Model Checking](guides/model-checking.md): verify a design, find a witness and reproduce inputs on a fresh fixture.
 - [Discovery and Challenge](guides/discovery-and-challenge.md): find hypotheses and test them on fresh observations.
 - [Mix Tasks](guides/mix-tasks.md): run named targets and consume JSON reports in CI.
 - [Exploration and Regressions](guides/exploration-and-regressions.md): run generated commands and keep a failing case as a native test.

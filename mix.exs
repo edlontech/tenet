@@ -21,6 +21,7 @@ defmodule Tenet.MixProject do
       guides/contracts-and-replay.md
       guides/observing-fixtures.md
       guides/quint-checker.md
+      guides/model-checking.md
       guides/discovery-and-challenge.md
       guides/mix-tasks.md
       guides/exploration-and-regressions.md
@@ -33,7 +34,13 @@ defmodule Tenet.MixProject do
       # ExDoc flattens extras but keeps relative links in its Markdown output.
       assets: %{"guides" => "guides"},
       groups_for_modules: [
-        "Public API": [Tenet, Tenet.Assertions, Tenet.Contract, Tenet.Adapter],
+        "Public API": [
+          Tenet,
+          Tenet.Assertions,
+          Tenet.Contract,
+          Tenet.Adapter,
+          Tenet.ModelChecking.Report
+        ],
         Quint: [Tenet.Quint, Tenet.Quint.CLI, Tenet.Quint.Discovery]
       ]
     ]

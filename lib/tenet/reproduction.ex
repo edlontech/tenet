@@ -40,13 +40,7 @@ defmodule Tenet.Reproduction do
       info =
         case itf do
           %{"#meta" => %{"tenet" => %{"version" => 1} = meta}} ->
-            label =
-              case meta["query"] do
-                %{"label" => name} -> name
-                _ -> nil
-              end
-
-            %{label: label, assumptions: meta["assumptions"]}
+            %{label: query_label(meta["query"]), assumptions: meta["assumptions"]}
 
           _ ->
             %{}
@@ -77,13 +71,18 @@ defmodule Tenet.Reproduction do
     do:
       is_binary(v) and String.valid?(v) and String.trim(v) != "" and not String.contains?(v, "\0")
 
+  defp query_label(%{"label" => label}), do: label
+  defp query_label(_), do: nil
+
   defp describe(info, config) do
     artifact = if label?(info[:label]), do: info.label
 
     assumptions =
       if is_list(info[:assumptions]), do: Enum.filter(info.assumptions, &label?/1), else: []
 
-    if target = config[:target] || artifact do
+    target = config[:target] || artifact
+
+    if target do
       {:ok,
        %{
          source: info.source,
@@ -194,17 +193,21 @@ defmodule Tenet.Reproduction do
         do: Quint.check(checker, events, complete),
         else: Replay.native_result(events, checker, complete)
 
+    outcome(result, complete, length(events))
+  catch
+    _, _ -> %{contract: :error}
+  end
+
+  defp outcome(result, complete, count) do
     case result do
       :ok -> %{contract: if(complete, do: :satisfied, else: :satisfied_so_far)}
       {:violation, rule, phase, index} -> violation(rule, phase, index)
       {:violation, -1, rule} -> violation(rule, :initial, nil)
-      {:violation, i, rule} when i > length(events) -> violation(rule, :completion, nil)
+      {:violation, i, rule} when i > count -> violation(rule, :completion, nil)
       {:violation, i, rule} -> violation(rule, :event, i)
       {:error, {:search, {status, _}}} -> %{contract: status}
       {:error, _} -> %{contract: :error}
     end
-  catch
-    _, _ -> %{contract: :error}
   end
 
   defp violation(rule, phase, index),

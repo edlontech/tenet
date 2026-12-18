@@ -42,6 +42,8 @@ defmodule Tenet.ModelChecking do
 
   defp digest(path) do
     if is_binary(path) and String.valid?(path) and File.regular?(path) do
+      # The caller selects the trusted model, never a path from imported metadata.
+      # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
       {:ok, :crypto.hash(:sha256, File.read!(path)) |> Base.encode16(case: :lower)}
     else
       {:error, {:model, :invalid_path}}

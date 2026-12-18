@@ -5,6 +5,8 @@ defmodule Tenet.ModelChecking.Artifact do
   @spec read(Path.t()) :: {:ok, map()} | {:error, atom()}
   def read(path) do
     with {:ok, %{type: :regular}} <- File.stat(path),
+         # Paths are caller-selected or private verifier outputs, not fields read from JSON.
+         # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
          {:ok, data} <- File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1)) do
       decode(data)
     else
