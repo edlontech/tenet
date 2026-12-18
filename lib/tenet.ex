@@ -13,6 +13,14 @@ defmodule Tenet do
   @type contract :: module() | Path.t()
   @opaque observation :: reference()
 
+  @doc "Checks one named `:invariant` or `:temporal` property of a trusted Quint model."
+  @spec verify(Path.t(), keyword()) :: map()
+  defdelegate verify(model, opts), to: Tenet.ModelChecking
+
+  @doc "Searches a trusted Quint model for one named `:observation`, without checking invariants."
+  @spec witness(Path.t(), keyword()) :: map()
+  defdelegate witness(model, opts), to: Tenet.ModelChecking
+
   @doc """
   Mines observations with Quint. Returns a v1 discovery report, not a proof.
 
