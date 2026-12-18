@@ -1,0 +1,190 @@
+defmodule Tenet.Discovery.Projection do
+  @moduledoc false
+  alias Tenet.Quint.Wire
+  @max 9_007_199_254_740_991
+  @common [:complete, :assumptions]
+  @bridge [:initial, :project]
+
+  def traces(corpus, opts) do
+    opts = options!(opts, @common ++ @bridge ++ [:identity])
+    plan = trace_plan(opts)
+    traces = validate!(corpus)
+
+    tags =
+      traces
+      |> Enum.flat_map(&Enum.map(&1, fn event -> tag(event) end))
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    plan = Map.put(plan, :schema, schema(tags, plan.initial))
+    {:ok, {project(traces, plan, opts), plan}}
+  catch
+    _, _ -> {:error, {:projection, :invalid_input}}
+  end
+
+  def fresh(corpus, plan, opts) do
+    opts = options!(opts, @common)
+    {:ok, project(validate!(corpus), plan, opts)}
+  catch
+    _, _ -> {:error, {:projection, :invalid_input}}
+  end
+
+  def options!(opts, keys) do
+    true = Keyword.keyword?(opts)
+    true = Keyword.keys(opts) -- keys == []
+    true = is_boolean(Keyword.get(opts, :complete, false))
+    labels = Keyword.get(opts, :assumptions, [])
+    true = is_list(labels) and Enum.all?(labels, &label?/1)
+    opts
+  end
+
+  defp label?(x) when is_atom(x), do: label?(Atom.to_string(x))
+  defp label?(x) when is_binary(x), do: Regex.match?(~r/\A[a-z][a-z0-9_]*\z/, x)
+  defp label?(_), do: false
+
+  def validate!(corpus) do
+    true = length(corpus) in 1..1000
+
+    Enum.each(corpus, fn trace ->
+      true = length(trace) in 1..1000
+      Enum.each(trace, fn event -> {:ok, _} = Wire.encode([event], false) end)
+    end)
+
+    corpus
+  end
+
+  defp trace_plan(opts) do
+    true = not Keyword.has_key?(opts, :identity) or is_function(opts[:identity], 1)
+
+    if Keyword.has_key?(opts, :initial) or Keyword.has_key?(opts, :project) do
+      true = is_map(opts[:initial]) and is_function(opts[:project], 2)
+    end
+
+    %{
+      source: :elixir_trace,
+      identity: opts[:identity],
+      initial: Keyword.get(opts, :initial, %{}),
+      project: opts[:project]
+    }
+  end
+
+  defp tag(event) when is_tuple(event), do: tag(elem(event, 0))
+  defp tag(event), do: Atom.to_string(event)
+
+  defp schema(tags, facts) when is_map(facts) do
+    {flags, numbers} =
+      facts |> Map.keys() |> Enum.sort() |> Enum.split_with(&is_boolean(facts[&1]))
+
+    true = Enum.all?(Map.keys(facts), &(is_atom(&1) and label?(&1)))
+    true = Enum.all?(numbers, &(facts[&1] in -@max..@max))
+    %{tags: tags, numbers: numbers, flags: flags}
+  end
+
+  defp project(traces, plan, opts) do
+    groups =
+      traces
+      |> Enum.with_index(1)
+      |> Enum.flat_map(fn {events, trace} ->
+        events
+        |> Enum.with_index(1)
+        |> partition(plan.identity)
+        |> Enum.map(fn {id, items} ->
+          {steps, _} =
+            Enum.map_reduce(items, plan.initial, fn {event, pos}, state ->
+              facts = if plan.project, do: plan.project.(event, state), else: state
+              {{tag(event), pos, facts}, facts}
+            end)
+
+          {trace, id, length(events), Keyword.get(opts, :complete, false), plan.initial, steps}
+        end)
+      end)
+
+    evidence(groups, plan, opts, :elixir_trace)
+  end
+
+  defp partition(items, nil), do: [{nil, items}]
+
+  defp partition(items, identity) do
+    items
+    |> Enum.group_by(fn {event, _} ->
+      id = identity.(event)
+      true = id in -@max..@max
+      id
+    end)
+    |> Enum.sort_by(fn {_, [{_, i} | _]} -> i end)
+  end
+
+  defp evidence(groups, plan, opts, source) do
+    schema = plan.schema
+    ids = Map.new(Enum.with_index(schema.tags))
+
+    {histories, positions} =
+      groups
+      |> Enum.with_index(1)
+      |> Enum.map_reduce(%{}, fn {group, key}, acc ->
+        {trace, id, n, complete, initial, steps} = group
+        base = if id, do: %{trace: trace, id: id}, else: %{trace: trace}
+        positions = coordinates(acc, base, key, steps, n)
+        events = Enum.map(steps, fn {name, _, _} -> Map.get(ids, name, -1) end)
+
+        {rows, _} =
+          Enum.map_reduce(steps, %{}, fn {name, _, facts}, counts ->
+            counts = Map.update(counts, name, 1, &(&1 + 1))
+            {row(schema, counts, facts), counts}
+          end)
+
+        {%{
+           key: key,
+           complete: complete,
+           events: events,
+           rows: [row(schema, %{}, initial) | rows]
+         }, positions}
+      end)
+
+    scope = if plan.identity, do: :identity, else: :trace
+    limits = if plan.identity, do: [], else: [:aggregate_only]
+
+    limits =
+      if schema.numbers ++ schema.flags == [], do: limits, else: [:projected_facts | limits]
+
+    %{
+      source: source,
+      schema: schema,
+      scope: scope,
+      groups: histories,
+      positions: positions,
+      assumptions: Enum.map(Keyword.get(opts, :assumptions, []), &to_string/1),
+      limits: %{traces: 1000, events: 1000, candidates: 10000, bytes: 65536},
+      limitations: limits
+    }
+  end
+
+  defp coordinates(acc, base, key, steps, n) do
+    acc = Map.put(acc, {key, 0}, Map.put(base, :phase, :initial))
+
+    acc =
+      Map.put(
+        acc,
+        {key, length(steps) + 1},
+        Map.merge(base, %{phase: :completion, event_count: n})
+      )
+
+    steps
+    |> Enum.with_index(1)
+    |> Enum.reduce(acc, fn {{_, pos, _}, local}, out ->
+      Map.put(out, {key, local}, Map.merge(base, %{phase: :event, event: pos}))
+    end)
+  end
+
+  defp row(schema, counts, facts) do
+    ^schema = schema(schema.tags, facts)
+    counters = Enum.map(schema.tags, &Map.get(counts, &1, 0))
+
+    counters ++
+      Enum.map(schema.numbers, &Map.fetch!(facts, &1)) ++
+      Enum.map(counters, &bit(&1 > 0)) ++ Enum.map(schema.flags, &bit(Map.fetch!(facts, &1)))
+  end
+
+  defp bit(true), do: 1
+  defp bit(false), do: 0
+end
