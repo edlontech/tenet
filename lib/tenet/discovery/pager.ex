@@ -5,8 +5,17 @@ defmodule Tenet.Discovery.Pager do
   @families [:conservation, :exclusion, :implication, :precedence, :monotonicity]
   @block 128
 
+  @doc "The rule families in catalog order. A family's wire ID is its 1-based position."
+  @spec families() :: [atom()]
   def families, do: @families
 
+  @doc """
+  Generates the catalog for `families`, evaluates it on every history and classifies the totals.
+
+  The limits cap histories per page and rules per block. They exist to force paging in tests.
+  """
+  @spec mine(map(), [atom()], pos_integer(), pos_integer()) ::
+          {:ok, [map()]} | {:error, {atom(), atom()}}
   def mine(e, families, history_limit \\ 1000, rule_limit \\ @block) do
     s = e.schema
     n = length(s.tags)
@@ -35,6 +44,13 @@ defmodule Tenet.Discovery.Pager do
     :throw, reason -> {:error, reason}
   end
 
+  @doc """
+  Evaluates frozen descriptors on fresh evidence, without the discovery eligibility filter.
+
+  When a page fails, the third element holds the contradictions already witnessed.
+  """
+  @spec check(map(), [map()]) ::
+          {:ok, [map()]} | {:error, {atom(), atom()}} | {:error, {atom(), atom()}, [map()]}
   def check(e, descriptors) do
     run(e, Enum.map(descriptors, & &1.row), true, 1000, @block)
   catch
@@ -153,6 +169,7 @@ defmodule Tenet.Discovery.Pager do
     )
   end
 
+  # Adds two summaries of one rule from different pages. Layout in `Tenet.Quint.Discovery`.
   defp merge([id, a, b, c, d, k, p | bounds], [id, w, x, y, z, j, q | more], positions) do
     witness = Enum.min_by([[k, p], [j, q]], fn [key, pos] -> order(positions[{key, pos}]) end)
     [id, a + w, b + x, c + y, d + z] ++ witness ++ ranges(bounds, more)
@@ -167,6 +184,7 @@ defmodule Tenet.Discovery.Pager do
   defp ranges(xs, []), do: xs
   defp ranges([a, b | xs], [x, y | ys]), do: [min(a, x), max(b, y) | ranges(xs, ys)]
 
+  # Pairs a rule row with its merged summary row.
   defp finding(e, [_, f, t, k | args] = rule, [_, a, b, c, d, key, pos | _], status) do
     {left, right} = Enum.split(args, k)
     timing = if t == 1, do: :completion, else: :always

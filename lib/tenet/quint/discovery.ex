@@ -1,9 +1,38 @@
 defmodule Tenet.Quint.Discovery do
-  @moduledoc false
+  @moduledoc """
+  Internal codec for the bundled `quint/discovery/discovery.qnt` entry. Every value is an integer.
+
+  A v1 frame is `[1, op, batch, body_rows, groups]`, the body rows, then the same
+  row starting with `-1`. Quint replies with the same header and footer around its rows.
+
+  | op | request body | reply rows |
+  | --- | --- | --- |
+  | 1 count | `[counters, numbers, facts, tags]` widths, then family IDs | `[count]`, 10001 when over budget |
+  | 2 page | the same, then `[offset, limit]` | one rule per row |
+  | 3 evaluate | rules, then `groups` histories | one summary per rule |
+  | 4 classify | `[frozen]`, then each rule followed by its summary without the ID | `[id, status]` |
+
+  - Rule: `[id, family, timing, left_length | left ++ right]`. Families are 1 conservation,
+    2 exclusion, 3 implication, 4 precedence and 5 monotonicity. Timing is 0 always or
+    1 completion. Operands are zero-based snapshot columns, except that precedence uses
+    tag IDs and the right side of monotonicity is 1 (nondecreasing) or -1.
+  - Snapshot columns: a counter per tag, projected numbers, a seen flag per tag, projected flags.
+  - History: `[key, mode, n | tags ++ snapshots]` with `n` event tags and `n + 1` flattened
+    snapshots, init first. Mode bit 0 marks a complete trace. Bit 1 inserts
+    `[trace | original_positions]` after the tags, for groups split by identity.
+  - Summary: `[id, supported, contradicted, inconclusive, not_applicable, key, position | bounds]`.
+    `key` and `position` locate the first contradiction, `0, 0` when there is none. Position 0
+    is init and `n + 1` is completion. Bounds are min/max pairs that decide eligibility.
+  - Status: 0 suppressed (discovery only), 1 supported, 2 contradicted, 3 inconclusive.
+  """
   alias Tenet.Quint.CLI
   @limit 65_536
   @max 9_007_199_254_740_991
 
+  @type rows :: [[integer()]]
+
+  @doc "Builds the stdin expression for a frame. Rejects non-integers and requests over 65,536 bytes."
+  @spec encode(rows()) :: {:ok, binary()} | {:error, {:encode, :too_large | :invalid_rows}}
   def encode(rows) do
     true = numeric?(rows)
     input = "batch(" <> JSON.encode!(rows) <> ")\n.exit\n"
@@ -17,17 +46,23 @@ defmodule Tenet.Quint.Discovery do
       Enum.all?(rows, fn xs -> is_list(xs) and Enum.all?(xs, &(&1 in -@max..@max)) end)
   end
 
+  @doc "Wraps body rows in the v1 header and footer."
+  @spec frame(rows(), map()) :: rows()
   def frame(rows, %{op: op, batch: id, n: n}) do
     fields = [op, id, length(rows), n]
     [[1 | fields] | rows] ++ [[-1 | fields]]
   end
 
+  @doc "Upper bound in bytes of the reply as Quint prints it, checked before launch."
+  @spec reply_bound(map()) :: pos_integer()
   # Includes brackets, indentation, line breaks and the two frame markers.
   def reply_bound(%{op: 1}), do: 256
   def reply_bound(%{op: 2, ids: ids}), do: 256 + 160 * length(ids)
   def reply_bound(%{op: 3, rules: rules}), do: 256 + 480 * length(rules)
   def reply_bound(%{op: 4, ids: ids}), do: 256 + 32 * length(ids)
 
+  @doc "Sends one framed request to the bundled entry and returns the validated reply rows."
+  @spec call(rows(), map()) :: {:ok, rows()} | {:error, {atom(), atom()}}
   def call(rows, ctx) do
     with true <- reply_bound(ctx) <= @limit,
          {:ok, input} <- encode(frame(rows, ctx)),
@@ -35,11 +70,13 @@ defmodule Tenet.Quint.Discovery do
       decode(out, ctx)
     else
       false -> {:error, {:decode, :too_large}}
-      {:error, :batch_failed} -> {:error, {:run, :batch_failed}}
+      {:error, reason} when is_atom(reason) -> {:error, {:run, reason}}
       error -> error
     end
   end
 
+  @doc "Strictly decodes a reply. Extra text, a wrong header or an impossible value is `:invalid_frame`."
+  @spec decode(binary(), map()) :: {:ok, rows()} | {:error, {:decode, :invalid_frame}}
   def decode(output, ctx) do
     true = byte_size(output) <= @limit
     [_ | rest] = rows = JSON.decode!(output)

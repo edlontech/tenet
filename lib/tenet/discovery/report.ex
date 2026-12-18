@@ -18,6 +18,8 @@ defmodule Tenet.Discovery.Report do
     :reason
   ]
 
+  @doc "Builds the v1 discovery report. The plan and descriptors stay in a closure for `select/2`."
+  @spec discovery(map(), map(), [map()]) :: map()
   def discovery(e, plan, findings) do
     named = Enum.map(findings, &name(&1, e))
     groups = Enum.group_by(named, & &1.status)
@@ -38,6 +40,8 @@ defmodule Tenet.Discovery.Report do
     })
   end
 
+  @doc "Builds the v1 challenge report. Its status is the most severe finding status."
+  @spec challenge(map(), [map()]) :: map()
   def challenge(e, findings) do
     items = Enum.map(findings, &name(&1, e))
     statuses = MapSet.new(items, & &1.status)
@@ -54,11 +58,22 @@ defmodule Tenet.Discovery.Report do
     })
   end
 
+  @doc "Builds a v1 error report from a stage and a payload-free reason."
+  @spec error(atom(), atom(), atom()) :: map()
   def error(kind, stage, reason),
     do: %{version: 1, kind: kind, status: :error, stage: stage, reason: reason, incomplete: true}
 
+  @doc "The data-only view for JSON. Drops the private plan."
+  @spec public(map()) :: map()
   def public(report), do: Map.delete(report, :private)
 
+  @doc """
+  Returns the frozen plan and the descriptors to challenge.
+
+  Supported rules by default, or exactly the `only:` keys. Only an in-memory
+  discovery report can be selected, never its JSON view.
+  """
+  @spec select(term(), keyword()) :: {:ok, {map(), [map()]}} | {:error, {:selection, atom()}}
   def select(%{version: 1, kind: :discovery, status: :completed, private: private}, opts)
       when is_function(private, 0) do
     {plan, rules} = private.()

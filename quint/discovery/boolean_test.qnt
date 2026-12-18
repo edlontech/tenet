@@ -25,4 +25,11 @@ module boolean_test {
       imp::evaluate(r,endOk).status == 2,
     }
   }
+  run absentFactsTest = {
+    val pair = rule(2,0,[0,1],[])
+    and {
+      ex::evaluate(pair,{...h,rows:[[0,0,0],[0,0,1]]}).status == 4,
+      ex::evaluate(pair,{...h,rows:[[0,0,0],[1,0,0]]}).status == 1,
+    }
+  }
 }

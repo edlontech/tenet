@@ -5,6 +5,8 @@ defmodule Tenet.Challenge do
   alias Tenet.Discovery.Report
   alias Tenet.Quint
 
+  @doc "Challenges the frozen rules of a discovery report, or a contract path, on fresh traces."
+  @spec challenge(map() | Path.t(), [Tenet.trace()], keyword()) :: map()
   def challenge(path, corpus, opts) when is_binary(path), do: contract(path, corpus, opts)
 
   def challenge(report, corpus, opts) do
@@ -25,6 +27,8 @@ defmodule Tenet.Challenge do
     end
   rescue
     _ -> Report.error(:challenge, :options, :invalid_input)
+  catch
+    :throw, {Projection, reason} -> Report.error(:challenge, :options, reason)
   end
 
   defp check(plan, rules, training, corpus, opts) do
@@ -60,14 +64,27 @@ defmodule Tenet.Challenge do
     end
   end
 
+  @doc "Checks every trace against the contract's `tenet` function, one Quint process per trace."
+  @spec contract(Path.t(), [Tenet.trace()], keyword()) :: map()
   def contract(path, corpus, opts) do
     Projection.options!(opts, [:complete, :assumptions])
     Projection.validate!(corpus)
+
+    case Projection.prepare(path) do
+      {:ok, model} -> Report.challenge(contract_meta(corpus, opts), verdicts(model, corpus, opts))
+      {:error, reason} -> Report.error(:challenge, :prepare, reason)
+    end
+  rescue
+    _ -> Report.error(:challenge, :input, :invalid_input)
+  catch
+    :throw, {Projection, reason} -> Report.error(:challenge, :input, reason)
+  end
+
+  defp contract_meta(corpus, opts) do
     complete = Keyword.get(opts, :complete, false)
-    model = Quint.prepare!(path)
     n = length(corpus)
 
-    meta = %{
+    %{
       source: :elixir_trace,
       subject: :contract,
       scope: :trace,
@@ -77,18 +94,16 @@ defmodule Tenet.Challenge do
       limits: %{traces: 1000, events: 1000, bytes: 65_536},
       limitations: [:observed_only]
     }
+  end
 
-    findings =
-      corpus
-      |> Enum.with_index(1)
-      |> Enum.map(fn {events, i} ->
-        model |> Quint.check(events, complete) |> outcome(i, length(events))
-      end)
+  defp verdicts(model, corpus, opts) do
+    complete = Keyword.get(opts, :complete, false)
 
-    Report.challenge(meta, findings)
-  rescue
-    ArgumentError -> Report.error(:challenge, :prepare, :unavailable)
-    _ -> Report.error(:challenge, :input, :invalid_input)
+    corpus
+    |> Enum.with_index(1)
+    |> Enum.map(fn {events, i} ->
+      model |> Quint.check(events, complete) |> outcome(i, length(events))
+    end)
   end
 
   defp outcome(:ok, i, _), do: %{trace: i, status: :supported}

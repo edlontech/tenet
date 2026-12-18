@@ -4,6 +4,8 @@ defmodule Tenet.Discovery do
   alias Tenet.Discovery.Projection
   alias Tenet.Discovery.Report
 
+  @doc "Projects traces or samples a model, mines the selected families and returns a v1 report."
+  @spec discover([Tenet.trace()] | Path.t(), keyword()) :: map()
   def discover(source, opts) do
     true = Keyword.keyword?(opts)
     {families, opts} = Keyword.pop_first(opts, :families, Pager.families())

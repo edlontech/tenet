@@ -71,8 +71,10 @@ defmodule Tenet.Quint.CLI do
 
   @entry Path.expand("../../../quint/discovery/discovery.qnt", __DIR__)
   @doc false
+  @spec entry() :: Path.t()
   def entry, do: @entry
 
+  @doc "Runs one validated numeric `batch(...)` request against the bundled discovery entry."
   @spec batch(Path.t(), binary()) :: {:ok, binary()} | {:error, atom()}
   def batch(@entry, input) when byte_size(input) <= @max_output do
     with true <- Regex.match?(~r/\Abatch\([\[\]0-9,\-]+\)\n\.exit\n\z/, input),
@@ -81,7 +83,13 @@ defmodule Tenet.Quint.CLI do
            invoke(command, ["repl", "-q", "--backend=rust", "-r", path <> "::discovery"], input) do
       result
     else
-      _ -> {:error, :batch_failed}
+      # Payload-free causes the caller can repair. Everything else stays suppressed.
+      {:error, reason}
+      when reason in [:quint_not_found, :erlexec_not_running, :unsupported_platform] ->
+        {:error, reason}
+
+      _ ->
+        {:error, :batch_failed}
     end
   end
 

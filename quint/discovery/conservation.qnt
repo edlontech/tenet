@@ -17,10 +17,16 @@ module conservation {
         limit+1 else n+x
     })
   }
-  pure def evaluate(r: Rule, h: History): Verdict = assess(r,h, row => {
-    val l = total(row,r.left)
-    val rhs = total(row,r.right)
-    if (l > 9007199254740991 or rhs > 9007199254740991) 3
-    else if (l == rhs) 1 else 2
-  })
+  // Counters that never move give 0 = 0, which is no evidence of a balance.
+  pure def moved(r: Rule, h: History): bool = asSet(r.left.concat(r.right)).exists(i =>
+    h.rows.indices().exists(j => h.rows.nth(j).nth(i) != h.rows.head().nth(i)))
+  pure def evaluate(r: Rule, h: History): Verdict = {
+    val v = assess(r,h, row => {
+      val l = total(row,r.left)
+      val rhs = total(row,r.right)
+      if (l > 9007199254740991 or rhs > 9007199254740991) 3
+      else if (l == rhs) 1 else 2
+    })
+    if (v.status != 1) v else if (moved(r,h)) v else verdict(4,0)
+  }
 }

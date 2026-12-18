@@ -38,11 +38,9 @@ defmodule Tenet.Discovery.PagerTest do
         project: fn event, _ -> %{x: if(event == :a, do: 0, else: 1)} end
       )
 
-    assert {:ok,
-            [
-              %{status: :supported},
-              %{status: :contradicted, counts: %{supported: 1, contradicted: 1}}
-            ] = result} = Pager.mine(e, [:monotonicity])
+    # The unchanged first trace is not applicable, so the opposite direction has no support.
+    assert {:ok, [%{status: :supported, counts: %{supported: 1, not_applicable: 1}}] = result} =
+             Pager.mine(e, [:monotonicity])
 
     assert {:ok, ^result} = Pager.mine(e, [:monotonicity], 1, 100)
 

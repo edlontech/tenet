@@ -76,4 +76,25 @@ defmodule Tenet.ChallengeTest do
 
     assert %{status: :supported} = Tenet.challenge(@model, actual)
   end
+
+  @tag :quint
+  test "fresh traces that never exercise a rule cannot support it" do
+    count = fn tag, s -> if tag == :a, do: %{n: s.n + 1}, else: s end
+    opts = [families: [:conservation, :exclusion, :monotonicity], complete: true]
+    r = Tenet.discover([[:a, :b], [:c]], opts ++ [initial: %{n: 0}, project: count])
+    families = fn findings -> findings |> Enum.map(& &1.family) |> Enum.uniq() |> Enum.sort() end
+    assert families.(r.supported) == [:conservation, :exclusion, :monotonicity]
+
+    # Unknown tags leave every counter, flag and projected number untouched.
+    idle = Tenet.challenge(r, [[:d]], complete: true)
+    assert idle.status == :inconclusive
+    assert families.(idle.findings) == [:conservation, :exclusion, :monotonicity]
+
+    assert Enum.all?(
+             idle.findings,
+             &match?(%{status: :inconclusive, counts: %{supported: 0, not_applicable: 1}}, &1)
+           )
+
+    assert %{status: :supported} = Tenet.challenge(r, [[:a, :b], [:c]], complete: true)
+  end
 end

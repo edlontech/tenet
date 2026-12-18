@@ -228,7 +228,7 @@ The second trace is an injected control, not a Tenet defect. The aggregate count
 
 - Ordinary lists like `[[:attach, :drain], [:attach, :detach]]` need no schema. By default Tenet searches for balances, exclusions, implications, strict precedence and monotone changes. Use `families:` to narrow the search. Counts and “seen” flags come from event tags. Supply `initial: %{live: 0}` and `project: fn event, facts -> ... end` together for extra integer or boolean facts with stable, lowercase atom keys. Projected relationships may follow from your code rather than the system.
 - Synchronize, redact and clean up in your fixture. Use safe names and synthetic integer IDs, never secrets, PIDs or user content. `identity:` partitions **within** a trace, resetting the projector per ID. Without it only aggregate evidence is available. `assumptions:` labels are caller statements, not explanations.
-- Each rule counts one outcome per trace or trace/ID pair, not per trigger. A missing trigger is not applicable. A contradiction beats support. An unresolved requirement or no applicable evidence is inconclusive. Only certify `complete: true` at a known ending. The default is a prefix, independently for training and challenge. Witness positions are 1-based in the original trace; initialization and completion are separate phases.
+- Each rule counts one outcome per trace or trace/ID pair, not per trigger. A trace that never exercises a rule is not applicable: the later event of a precedence never occurs, the premises of an implication never hold, the counters of a balance never move, none of the excluded facts holds, or a number never changes. A contradiction beats support. An unresolved requirement or no applicable evidence is inconclusive. Only certify `complete: true` at a known ending. The default is a prefix, independently for training and challenge. Witness positions are 1-based in the original trace; initialization and completion are separate phases.
 - A completed search can have exceptions. Inspect `supported`, `contradicted` and `inconclusive`. Keep the original in-memory report. By default challenge selects supported rules; `only:` can retest an exception by key. JSON from `Tenet.Discovery.Report.public(report)` is data, not an executable plan.
 
 ### Start with a model
@@ -244,7 +244,7 @@ Tenet.challenge(walks, [[{:read, 2}, {:read, 1}]],
 Tenet.challenge(path, [[:one, :one], [:zero, :one]])
 ```
 
-A walk includes the initial state, then action tags. Generic `step` may reveal little. A step budget is not completion; supply `terminal?: fn state -> ... end` only with a real terminal predicate. Model samples are not observations or exhaustive proofs. Bridging projected model facts requires matching names and types on actual events. A missing bridge is inconclusive; incompatible types are errors.
+A walk includes the initial state, then one tag per step, named after the Quint action as written, for example `addOne`. Elixir event tags are lowercase, so a rule about a camelCase action can only be challenged through projected facts. When every step records the same action, such as a generic `step`, the report carries the `generic_step` limitation and you need `project:`. A step budget is not completion; supply `terminal?: fn state -> ... end` only with a real terminal predicate. Model samples are not observations or exhaustive proofs. Bridging projected model facts requires matching names and types on actual events. A missing bridge is inconclusive; incompatible types are errors.
 
 Here client order can contradict a trend sampled in one step. The authored bit checker cares about stable replies instead. It accepts constant ones despite predicting zero and reports a **violation** at event 2 of the second history. A path checks the entire `tenet` function, never `only:`. Rechecking a trace is not rerunning the application.
 
@@ -271,9 +271,22 @@ MIX_ENV=test mix tenet.discover lifecycle --format json
 MIX_ENV=test mix tenet.challenge lifecycle --format json
 ```
 
-Omit `--format json` for text. For automation precompile, keep callbacks quiet and require exactly one v1 JSON object and newline on stdout. Reject build chatter or malformed output. Exit codes: **0** completed discovery (including exceptions) or supported challenge, **1** contradiction or violation, **2** inconclusive, invalid model or operational error.
+Omit `--format json` for text. For automation precompile, keep callbacks quiet and require exactly one v1 JSON object and newline on stdout. Reject build chatter or malformed output. The task captures what a callback prints, but not Logger output. Send that to stderr in the test environment with `config :logger, :default_handler, config: [type: :standard_error]`. Exit codes: **0** completed discovery (including exceptions) or supported challenge, **1** contradiction or violation, **2** inconclusive, invalid model or operational error.
 
 Limits: 1 to 1,000 traces of 1 to 1,000 events, at most 10,000 candidates before filtering, 65,536 bytes per framed mining request and per reply. Tenet pages whole histories and rule blocks, not partial traces. An oversized history fails rather than being truncated. Model campaigns require a nonnegative seed and 1 to 1,000 samples and steps each. These are bounds, not throughput guarantees. Outside ExUnit the caller or CI owns cancellation.
+
+Speed: each request starts one Quint process, about 0.9 s, and Quint then checks roughly 4,500 rule and snapshot pairs per second (Apple M4 Pro, Quint 0.35.0). The number of candidates grows fast with the number of distinct tags plus projected numbers. All five families give 44 rules for 3 tags, 780 for 6 and 7,500 for 9. Ten or more exceed the budget and return `candidate_budget`, mostly because of conservation.
+
+| Corpus | Families | Time |
+| --- | --- | --- |
+| 3 tags, 10 traces of 10 events | all | 4 s |
+| 6 tags, 20 traces of 30 events | all | 91 s |
+| 6 tags, 20 traces of 30 events | `[:precedence]` | 4 s |
+| 9 tags, 5 traces of 20 events | all | 346 s |
+
+Pass `families:` for anything beyond a small vocabulary, and raise `@tag timeout:` above ExUnit's 60 s default when a test mines more.
+
+An error report names a `stage` and a `reason`, never the input itself. Input reasons are `invalid_options`, `invalid_corpus` (not a list of 1 to 1,000 lists), `invalid_trace` (not 1 to 1,000 events), `invalid_event`, `invalid_identity` and `invalid_facts` (the projector failed or changed its keys or types). A model or contract path gives `not_a_file`, `quint_not_found` or a similar cause. A model Quint cannot sample gives `generation_failed`, and a walk that cannot be projected gives `invalid_sample`. `candidate_budget`, `too_large`, `batch_failed` and `invalid_frame` come from the search. A Mix target gives `unknown_target` or `invalid_target`.
 
 ## From exploration to a native regression
 

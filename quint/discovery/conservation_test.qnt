@@ -22,4 +22,15 @@ module conservation_test {
       c::evaluate(r,{...h,rows:[[0,0,0],[1,9007199254740991,1]]}).status == 3,
     }
   }
+  run absentTriggerTest = {
+    val idle = { key: 1, complete: true, events: [0], rows: [[0,0],[0,0]] }
+    val r = rule(1,1,[0],[1])
+    and {
+      c::evaluate(r,idle).status == 4,
+      c::evaluate({...r,timing:0},idle).status == 4,
+      c::evaluate(r,{...idle,rows:[[0,0],[1,1]]}).status == 1,
+      c::evaluate(r,{...idle,rows:[[0,0],[1,0],[1,1]]}).status == 1,
+      c::evaluate(r,{...idle,rows:[[1,0],[1,0]]}).status == 2,
+    }
+  }
 }

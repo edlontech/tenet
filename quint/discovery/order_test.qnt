@@ -19,4 +19,11 @@ module order_test {
     not(m::changed(0,{...h,rows:[[1],[1]]})),
     m::evaluate(rule(5,0,[0],[1]),{...h,events:[]}).status == 4,
   }
+  run noChangeTest = {
+    val flat = {...h,rows:[[1],[1],[1],[1],[1]]}
+    and {
+      m::evaluate(rule(5,0,[0],[1]),flat).status == 4,
+      m::evaluate(rule(5,0,[0],[-1]),flat).status == 4,
+    }
+  }
 }

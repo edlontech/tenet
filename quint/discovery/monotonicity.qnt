@@ -9,6 +9,8 @@ module monotonicity {
   pure def evaluate(r: Rule, h: History): Verdict = {
     val col = r.left.head()
     if (h.events == [] or h.events.length()+1 != h.rows.length()) verdict(4,0)
+    // A value that never changes is evidence for neither direction.
+    else if (not(changed(col,h))) verdict(4,0)
     else range(1,h.rows.length()).foldl(verdict(1,0), (v,i) => {
       val before = h.rows.nth(i-1).nth(col)
       val after = h.rows.nth(i).nth(col)

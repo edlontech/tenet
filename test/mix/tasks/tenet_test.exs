@@ -22,6 +22,16 @@ defmodule Mix.Tasks.TenetTest do
              "discovery: error"
   end
 
+  test "either flag spelling selects JSON, and a bad flag is not blamed on the target" do
+    for args <- [["nope", "--format=json"], ["--format", "json", "nope"]] do
+      output = capture_io(fn -> assert CLI.execute(:discovery, args) == 2 end)
+      assert %{"stage" => "target", "reason" => "unknown_target"} = JSON.decode!(output)
+    end
+
+    output = capture_io(fn -> assert CLI.execute(:discovery, ["nope", "--format=xml"]) == 2 end)
+    assert output =~ "reason: :invalid_options"
+  end
+
   test "exit decisions do not halt ExUnit" do
     for status <- [:completed, :supported], do: assert(CLI.exit_code(%{status: status}) == 0)
     for status <- [:violation, :contradicted], do: assert(CLI.exit_code(%{status: status}) == 1)

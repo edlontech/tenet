@@ -51,4 +51,29 @@ defmodule Tenet.Discovery.ModelTest do
 
     assert {:error, _} = Projection.model("quint/tenet.qnt", @opts)
   end
+
+  @tag :quint
+  @tag :tmp_dir
+  test "Quint action names keep their case; a lone action is flagged", %{tmp_dir: dir} do
+    path = Path.join(dir, "camel.qnt")
+
+    File.write!(path, """
+    module camel {
+      var n: int
+      action init = n' = 0
+      action addOne = n' = n + 1
+      action reset = n' = 0
+      action step = any { addOne, reset }
+    }
+    """)
+
+    assert {:ok, {two, _}} = Projection.model(path, Keyword.put(@opts, :steps, 4))
+    assert two.schema.tags == ["addOne", "reset"]
+    refute :generic_step in two.limitations
+
+    # Every step of this model records the parameterized action `take`.
+    assert {:ok, {one, _}} = Projection.model("test/fixtures/lifecycle.qnt", @opts)
+    assert one.schema.tags == ["take"]
+    assert :generic_step in one.limitations
+  end
 end

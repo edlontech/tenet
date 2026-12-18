@@ -22,6 +22,39 @@ defmodule Tenet.DiscoveryTest do
     assert %{status: :error, stage: :run} = Tenet.discover([[:go]])
   end
 
+  test "an error names what to repair" do
+    where = fn report -> {report.stage, report.reason} end
+    boom = fn _, _ -> raise "SECRET" end
+    campaign = [seed: 7, samples: 1, steps: 1]
+
+    assert where.(Tenet.discover([:attach, :drain])) == {:projection, :invalid_corpus}
+    assert where.(Tenet.discover([List.duplicate(:a, 1001)])) == {:projection, :invalid_trace}
+    assert where.(Tenet.discover([[:Bad]])) == {:projection, :invalid_event}
+    assert where.(Tenet.discover([[:a]], complete: 1)) == {:projection, :invalid_options}
+
+    assert where.(Tenet.discover([[:a]], identity: fn _ -> nil end)) ==
+             {:projection, :invalid_identity}
+
+    assert where.(Tenet.discover([[:a]], initial: %{n: 0}, project: boom)) ==
+             {:projection, :invalid_facts}
+
+    assert where.(Tenet.discover("missing.qnt", campaign)) == {:model, :not_a_file}
+
+    assert where.(Tenet.discover(@model, Keyword.put(campaign, :samples, 0))) ==
+             {:model, :invalid_options}
+
+    # A flat list is an input mistake, not a missing checker.
+    assert where.(Tenet.challenge(@model, [:zero, :zero])) == {:input, :invalid_corpus}
+    assert where.(Tenet.challenge("missing.qnt", [[:zero]])) == {:prepare, :not_a_file}
+
+    path = System.fetch_env!("PATH")
+    on_exit(fn -> System.put_env("PATH", path) end)
+    System.put_env("PATH", "")
+    assert where.(Tenet.discover([[:go]])) == {:run, :quint_not_found}
+    assert where.(Tenet.discover(@model, campaign)) == {:model, :quint_not_found}
+    assert where.(Tenet.challenge(@model, [[:zero]])) == {:prepare, :quint_not_found}
+  end
+
   @tag :quint
   test "hypotheses include exceptions without a proposed contract" do
     r = Tenet.discover([[:attach, :detach], [:detach]], assumptions: [:single])
