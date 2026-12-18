@@ -61,6 +61,19 @@ defmodule Tenet.Quint.VerificationTest do
     end
   end
 
+  test "contradictory structured findings never authorize a verdict", %{tmp_dir: dir} do
+    for {query, code, fields} <- [
+          {@query, 0, %{reached: ["other"]}},
+          {@query, 0, %{message: "failed"}},
+          {@query, 1, %{status: "violation", reached: ["other"]}},
+          {@goal, 0, %{status: "observed", reached: ["ready"], violated: ["other"]}},
+          {@goal, 1, %{status: "not observed", violated: ["other"]}}
+        ] do
+      respond(dir, code, Map.merge(@ok, fields))
+      assert {:ok, {%{status: :error}, :missing}} = Verification.run(@path, query, [])
+    end
+  end
+
   test "requested depth is not demonstrated coverage", %{tmp_dir: dir} do
     respond(dir, 0, @ok)
 

@@ -14,7 +14,7 @@ defmodule Tenet.ModelChecking.Trace do
   def validate(%{"states" => [first | _] = states, "vars" => vars} = itf) when is_list(vars) do
     params = Map.get(itf, "params", [])
 
-    if is_list(params) and names?(params ++ vars) and data?(itf) and
+    if data?(itf) and is_list(params) and names?(params ++ vars) and
          is_map(Map.get(itf, "#meta", %{})) and bound?(first, params) and
          Enum.all?(states, &state?(&1, vars)) and valid_loop?(itf, length(states)) do
       {:ok, itf}
@@ -39,10 +39,12 @@ defmodule Tenet.ModelChecking.Trace do
   # Revalidate in-memory data too, including arbitrary producer metadata.
   defp data?(x) when is_binary(x), do: String.valid?(x)
 
+  defp data?(x) when is_struct(x), do: false
+
   defp data?(x) when is_map(x),
     do: Enum.all?(x, fn {k, v} -> is_binary(k) and String.valid?(k) and data?(v) end)
 
-  defp data?(x) when is_list(x), do: Enum.all?(x, &data?/1)
+  defp data?(x) when is_list(x), do: not List.improper?(x) and Enum.all?(x, &data?/1)
   defp data?(x), do: is_boolean(x) or is_number(x) or is_nil(x)
 
   defp record?(x), do: Enum.all?(x, fn {k, v} -> name?(k) and value?(v) end)

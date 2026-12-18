@@ -52,6 +52,15 @@ defmodule Tenet.ReproductionTest do
     refute JSON.encode!(result) =~ "secret"
   end
 
+  test "in-memory evidence must still be JSON data" do
+    for invalid <- [~D[2026-12-18], ["value" | :bad_tail]] do
+      data = Map.put(@data, "#meta", %{"extra" => invalid})
+
+      assert %{status: :error, stage: :trace, completion: :not_run} =
+               Tenet.reproduce(%{@source | private: data}, opts())
+    end
+  end
+
   test "reject before fixture startup" do
     run = fn _ -> send(self(), :started) end
 

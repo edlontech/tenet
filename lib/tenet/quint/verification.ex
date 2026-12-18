@@ -134,6 +134,12 @@ defmodule Tenet.Quint.Verification do
   defp decode(_, _, _), do: ambiguous()
   defp ambiguous, do: %{status: :error, stage: :verification, reason: :unexpected_result}
 
+  defp verdict(_, 0, _, %{"message" => _}), do: :error
+  defp verdict({:observation, _}, _, _, %{"violated" => v}) when v != [], do: :error
+
+  defp verdict({type, _}, _, _, %{"reached" => r}) when type != :observation and r != [],
+    do: :error
+
   defp verdict(_, 1, status, _) when status in ["interrupted", "incomplete"], do: :inconclusive
   defp verdict({:observation, label}, 0, "observed", %{"reached" => [label]}), do: :reached
 
