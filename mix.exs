@@ -64,7 +64,7 @@ defmodule Tenet.MixProject do
       {:oeditus_credo, "~> 0.8", only: [:dev], runtime: false},
       {:recode, "~> 0.8", only: [:dev, :test], runtime: false},
       {:splode, "~> 0.3"},
-      {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false, warn_if_outdated: true},
+      {:sobelow, "~> 0.20", only: [:dev, :test], runtime: false, warn_if_outdated: true},
       {:telemetry, "~> 1.3"}
     ]
   end
