@@ -1,5 +1,6 @@
 defmodule Tenet.Discovery.Pager do
   @moduledoc false
+  alias Tenet.Discovery.Projection
   alias Tenet.Quint.Discovery, as: Codec
   @families [:conservation, :exclusion, :implication, :precedence, :monotonicity]
   @block 128
@@ -41,43 +42,93 @@ defmodule Tenet.Discovery.Pager do
   end
 
   defp run(e, rules, frozen, history_limit, rule_limit) do
-    findings =
-      rules
-      |> Enum.chunk_every(rule_limit)
-      |> Enum.flat_map(fn block ->
-        votes = evaluate(e.groups, block, history_limit)
+    rules
+    |> Enum.chunk_every(rule_limit)
+    |> Enum.reduce_while({:ok, []}, fn block, {:ok, prior} ->
+      case evaluate(e, block, history_limit) do
+        {:ok, votes} ->
+          classify(e, block, votes, frozen, prior)
 
-        rows =
-          Enum.zip_with(block, votes, fn rule, [_id | stats] -> [rule, stats] end)
-          |> Enum.concat()
-
-        ctx = %{op: 4, n: length(e.groups), ids: Enum.map(block, &hd/1)}
-        statuses = call([[if(frozen, do: 1, else: 0)] | rows], ctx)
-
-        for {rule, summary, [_, s]} <- Enum.zip([block, votes, statuses]), s != 0 do
-          finding(e, rule, summary, s)
-        end
-      end)
-
-    {:ok, findings}
+        {:error, reason, votes} ->
+          failed(e, block, votes, frozen, prior, reason)
+      end
+    end)
+    |> case do
+      {:ok, blocks} -> {:ok, blocks |> Enum.reverse() |> Enum.concat()}
+      error -> error
+    end
   end
 
-  defp evaluate(groups, block, limit) do
+  defp classify(e, block, votes, frozen, prior) do
+    rows =
+      Enum.zip_with(block, votes, fn rule, [_id | stats] -> [rule, stats] end) |> Enum.concat()
+
+    ctx = %{op: 4, n: length(e.groups), ids: Enum.map(block, &hd/1), frozen: frozen}
+    statuses = call([[if(frozen, do: 1, else: 0)] | rows], ctx)
+
+    findings =
+      for {rule, summary, [_, s]} <- Enum.zip([block, votes, statuses]), s != 0 do
+        finding(e, rule, summary, s)
+      end
+
+    {:cont, {:ok, [findings | prior]}}
+  catch
+    :throw, reason -> failed(e, block, votes, frozen, prior, reason)
+  end
+
+  defp failed(_, _, _, false, _, reason), do: {:halt, {:error, reason}}
+
+  defp failed(e, block, votes, true, prior, reason) do
+    # Keep only witnesses already returned by Quint. Partial support is not a verdict.
+    partial =
+      for {rule, [_, _, bad | _] = vote} <- Enum.zip(block, votes || []), bad > 0 do
+        finding(e, rule, vote, 2)
+      end
+
+    known = [partial | prior] |> Enum.reverse() |> Enum.concat()
+    {:halt, {:error, reason, known}}
+  end
+
+  defp evaluate(e, block, limit) do
     order_only = Enum.all?(block, fn [_, f | _] -> f == 4 end)
 
-    groups
-    |> Stream.map(&history(&1, order_only))
+    e.groups
+    |> Stream.map(&history(&1, order_only, e))
     |> pages(block, limit)
-    |> Enum.reduce(nil, fn page, acc ->
-      sizes = Map.new(page, fn [key, c, n | _] -> {key, {n, c == 1}} end)
-      rows = call(block ++ page, %{op: 3, n: length(page), groups: sizes, rules: block})
-      if acc, do: Enum.zip_with(acc, rows, &merge/2), else: rows
+    |> Enum.reduce_while({:ok, nil}, fn page, {:ok, acc} ->
+      evaluate_page(page, block, acc, e.positions)
     end)
   end
 
-  defp history(g, order_only) do
-    rows = if order_only, do: [], else: List.flatten(g.rows)
-    [g.key, if(g.complete, do: 1, else: 0), length(g.events) | g.events ++ rows]
+  defp evaluate_page([:too_large], _, acc, _), do: {:halt, {:error, {:encode, :too_large}, acc}}
+
+  defp evaluate_page(page, block, acc, positions) do
+    sizes = Map.new(page, fn [key, c, n | _] -> {key, {n, rem(c, 2) == 1}} end)
+    rows = call(block ++ page, %{op: 3, n: length(page), groups: sizes, rules: block})
+    votes = if acc, do: Enum.zip_with(acc, rows, &merge(&1, &2, positions)), else: rows
+    {:cont, {:ok, votes}}
+  catch
+    :throw, reason -> {:halt, {:error, reason, acc}}
+  end
+
+  defp history(g, order_only, e) do
+    case if order_only, do: [], else: Projection.rows(g, e.schema) do
+      :too_large -> :too_large
+      rows -> encode_history(g, List.flatten(rows), e)
+    end
+  end
+
+  defp encode_history(g, rows, e) do
+    n = length(g.events)
+    complete = if g.complete, do: 1, else: 0
+
+    if e.scope == :identity do
+      positions = Enum.map(1..n//1, &e.positions[{g.key, &1}].event)
+      trace = e.positions[{g.key, 0}].trace
+      [g.key, complete + 2, n | g.events ++ [trace | positions] ++ rows]
+    else
+      [g.key, complete, n | g.events ++ rows]
+    end
   end
 
   # Each appended row adds its JSON length plus one comma. Reserve the
@@ -90,27 +141,27 @@ defmodule Tenet.Discovery.Pager do
       stream,
       {[], base, 0},
       fn row, {rows, size, n} ->
-        bytes = byte_size(JSON.encode!(row)) + 1
+        bytes = if row == :too_large, do: 65_537, else: byte_size(JSON.encode!(row)) + 1
 
-        cond do
-          base + bytes > 65_536 ->
-            throw({:encode, :too_large})
-
-          n == limit or size + bytes > 65_536 ->
-            {:cont, Enum.reverse(rows), {[row], base + bytes, 1}}
-
-          true ->
-            {:cont, {[row | rows], size + bytes, n + 1}}
+        if n > 0 and (n == limit or size + bytes > 65_536) do
+          {:cont, Enum.reverse(rows), {[row], base + bytes, 1}}
+        else
+          {:cont, {[row | rows], size + bytes, n + 1}}
         end
       end,
       fn {rows, _, _} = acc -> {:cont, Enum.reverse(rows), acc} end
     )
   end
 
-  defp merge([id, a, b, c, d, k, p | bounds], [id, w, x, y, z, j, q | more]) do
-    witness = if b > 0, do: [k, p], else: [j, q]
+  defp merge([id, a, b, c, d, k, p | bounds], [id, w, x, y, z, j, q | more], positions) do
+    witness = Enum.min_by([[k, p], [j, q]], fn [key, pos] -> order(positions[{key, pos}]) end)
     [id, a + w, b + x, c + y, d + z] ++ witness ++ ranges(bounds, more)
   end
+
+  defp order(nil), do: {1001, 0}
+  defp order(%{phase: :initial, trace: i}), do: {i, 0}
+  defp order(%{phase: :completion, trace: i, event_count: n}), do: {i, n + 1}
+  defp order(%{trace: i, event: p}), do: {i, p}
 
   defp ranges([], ys), do: ys
   defp ranges(xs, []), do: xs

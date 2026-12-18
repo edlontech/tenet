@@ -26,6 +26,18 @@ defmodule Tenet do
   defdelegate discover(source, opts \\ []), to: Tenet.Discovery
 
   @doc """
+  Checks independent event lists against a discovery report or a trusted Quint contract.
+
+  A report reuses its projection and supported rules. Use `only: [key]` to
+  select specific hypotheses, including exceptions. Model facts need a matching
+  `initial:` and `project/2` bridge. A path checks the whole authored contract.
+  `complete:` defaults to false for the new traces. Supply fresh `assumptions:`
+  labels separately. Returns a v1 challenge report without running the application.
+  """
+  @spec challenge(map() | Path.t(), [trace()], keyword()) :: map()
+  defdelegate challenge(subject, corpus, opts \\ []), to: Tenet.Challenge
+
+  @doc """
   Generates and checks command sequences against fresh fixtures with Quint.
 
   Supply `:model` and `:contract` paths (possibly the same), a nonnegative

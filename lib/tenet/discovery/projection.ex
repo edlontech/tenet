@@ -187,6 +187,8 @@ defmodule Tenet.Discovery.Projection do
   defp evidence(groups, plan, opts, source) do
     schema = plan.schema
     ids = Map.new(Enum.with_index(schema.tags))
+    width = 2 * map_size(ids) + length(schema.numbers) + length(schema.flags)
+    cells = width * Enum.sum_by(groups, &(length(elem(&1, 5)) + 1))
 
     {histories, positions} =
       groups
@@ -197,18 +199,13 @@ defmodule Tenet.Discovery.Projection do
         positions = coordinates(acc, base, key, steps, n)
         events = Enum.map(steps, fn {name, _, _} -> Map.get(ids, name, -1) end)
 
-        {rows, _} =
-          Enum.map_reduce(steps, %{}, fn {name, _, facts}, counts ->
-            counts = Map.update(counts, name, 1, &(&1 + 1))
-            {row(schema, counts, facts), counts}
-          end)
+        facts = [initial | Enum.map(steps, &elem(&1, 2))]
+        Enum.each(facts, fn state -> ^schema = schema(schema.tags, state) end)
 
-        {%{
-           key: key,
-           complete: complete,
-           events: events,
-           rows: [row(schema, %{}, initial) | rows]
-         }, positions}
+        rows =
+          if cells > 65_536, do: {:compact, facts, width}, else: expand(schema, events, facts)
+
+        {%{key: key, complete: complete, events: events, rows: rows}, positions}
       end)
 
     scope = if plan.identity, do: :identity, else: :trace
@@ -246,9 +243,27 @@ defmodule Tenet.Discovery.Projection do
     end)
   end
 
-  defp row(schema, counts, facts) do
-    ^schema = schema(schema.tags, facts)
-    counters = Enum.map(schema.tags, &Map.get(counts, &1, 0))
+  # Delay the event-by-column expansion for wide corpora until after preflight.
+  def rows(%{rows: {:compact, facts, width}, events: events}, schema) do
+    if width * length(facts) > 32_768, do: :too_large, else: expand(schema, events, facts)
+  end
+
+  def rows(%{rows: rows}, _schema), do: rows
+
+  defp expand(schema, events, [initial | facts]) do
+    ids = 0..(length(schema.tags) - 1)//1
+
+    {rows, _} =
+      Enum.map_reduce(Enum.zip(events, facts), %{}, fn {tag, state}, counts ->
+        counts = Map.update(counts, tag, 1, &(&1 + 1))
+        {row(schema, ids, counts, state), counts}
+      end)
+
+    [row(schema, ids, %{}, initial) | rows]
+  end
+
+  defp row(schema, ids, counts, facts) do
+    counters = Enum.map(ids, &Map.get(counts, &1, 0))
 
     counters ++
       Enum.map(schema.numbers, &Map.fetch!(facts, &1)) ++

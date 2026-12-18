@@ -64,8 +64,9 @@ defmodule Tenet.Quint.Discovery do
       Enum.zip(rows, rules) |> Enum.all?(fn {row, rule} -> summary?(row, rule, ctx) end)
   end
 
-  defp valid?(rows, %{op: 4, ids: ids}) do
-    Enum.map(rows, &hd/1) == ids and Enum.all?(rows, fn [_, s] -> s in 0..3 end)
+  defp valid?(rows, %{op: 4, ids: ids} = ctx) do
+    allowed = if Map.get(ctx, :frozen, false), do: 1..3, else: 0..3
+    Enum.map(rows, &hd/1) == ids and Enum.all?(rows, fn [_, s] -> s in allowed end)
   end
 
   defp valid?(_, _), do: false

@@ -33,13 +33,19 @@ module discovery {
         cols.foldl([], (xs,i) => xs.concat([row.nth(i),row.nth(i)]))))
     }
 
-  pure def collect(r: Rule, groups: List[History]): Row = {
-    val initial = { counts:[0,0,0,0], witness:[0,0], bounds:[] }
-    val result = groups.foldl(initial, (acc,h) => {
+  type Located = { h: History, trace: int, positions: Row }
+  pure def collect(r: Rule, groups: List[Located]): Row = {
+    val initial = { counts:[0,0,0,0], witness:[0,0], trace:0, pos:0, bounds:[] }
+    val result = groups.foldl(initial, (acc,g) => {
+      val h = g.h
       val v = judge(r,h)
       val i = v.status-1
+      val pos = if (g.positions == [] or v.pos == 0) v.pos
+        else if (v.pos > h.events.length()) 1001 else g.positions.nth(v.pos-1)
+      val first = i == 1 and (acc.trace == 0 or g.trace < acc.trace or (g.trace == acc.trace and pos < acc.pos))
       { counts: acc.counts.replaceAt(i,acc.counts.nth(i)+1),
-        witness: if (i == 1 and acc.counts.nth(1) == 0) [h.key,v.pos] else acc.witness,
+        trace: if (first) g.trace else acc.trace, pos: if (first) pos else acc.pos,
+        witness: if (first) [h.key,v.pos] else acc.witness,
         bounds: mergeRanges(acc.bounds,stats(r,h)) }
     })
     result.counts.concat(result.witness).concat(result.bounds)
@@ -79,11 +85,16 @@ module discovery {
 
   // 3 evaluate: rule rows then [key,complete,n,tags...,flattened snapshots including init...].
   // Reply: [ID,support,contradiction,unknown,absent,first key,local position,bounds...].
-  pure def history(xs: Row): History = {
+  // Bit 1 adds trace and n original positions after the tags for interleaved identities.
+  pure def history(xs: Row): Located = {
     val n = xs.nth(2)
-    val width = (xs.length()-3-n)/(n+1)
-    val rows = range(0,n+1).transform(i => xs.slice(3+n+i*width,3+n+(i+1)*width))
-    { key:xs.head(), complete:xs.nth(1) == 1, events:xs.slice(3,3+n), rows:rows }
+    val located = xs.nth(1) >= 2
+    val start = if (located) 4+2*n else 3+n
+    val width = (xs.length()-start)/(n+1)
+    val rows = range(0,n+1).transform(i => xs.slice(start+i*width,start+(i+1)*width))
+    { h: { key:xs.head(), complete:xs.nth(1)%2 == 1, events:xs.slice(3,3+n), rows:rows },
+      trace: if (located) xs.nth(3+n) else xs.head(),
+      positions: if (located) xs.slice(4+n,start) else [] }
   }
   pure def evaluateRows(body: List[Row], n: int): List[Row] = {
     val split = body.length()-n

@@ -1,8 +1,64 @@
 defmodule Tenet.Challenge do
   @moduledoc false
+  alias Tenet.Discovery.Pager
   alias Tenet.Discovery.Projection
   alias Tenet.Discovery.Report
   alias Tenet.Quint
+
+  def challenge(path, corpus, opts) when is_binary(path), do: contract(path, corpus, opts)
+
+  def challenge(report, corpus, opts) do
+    Projection.options!(opts, [:only, :complete, :assumptions, :initial, :project])
+
+    case Report.select(report, opts) do
+      {:ok, {plan, rules}} ->
+        training = %{
+          subject: :candidates,
+          training_source: plan.source,
+          training_assumptions: report.assumptions
+        }
+
+        check(plan, rules, training, corpus, Keyword.delete(opts, :only))
+
+      {:error, {stage, reason}} ->
+        Report.error(:challenge, stage, reason)
+    end
+  rescue
+    _ -> Report.error(:challenge, :options, :invalid_input)
+  end
+
+  defp check(plan, rules, training, corpus, opts) do
+    case Projection.fresh(corpus, plan, opts) do
+      {:ok, e} ->
+        meta = Map.merge(e, training)
+
+        case Pager.check(e, rules) do
+          {:ok, findings} ->
+            Report.challenge(meta, findings)
+
+          {:error, {stage, reason}, prior} ->
+            Report.challenge(meta, prior) |> Map.merge(Report.error(:challenge, stage, reason))
+
+          {:error, {stage, reason}} ->
+            Report.error(:challenge, stage, reason)
+        end
+
+      {:error, {:projection, :missing_bridge}} ->
+        meta = %{
+          schema: plan.schema,
+          scope: :trace,
+          source: :elixir_trace,
+          limitations: [:missing_bridge],
+          assumptions: Enum.map(Keyword.get(opts, :assumptions, []), &to_string/1)
+        }
+
+        findings = Enum.map(rules, &%{descriptor: &1, status: :inconclusive})
+        Report.challenge(Map.merge(meta, training), findings)
+
+      {:error, {stage, reason}} ->
+        Report.error(:challenge, stage, reason)
+    end
+  end
 
   def contract(path, corpus, opts) do
     Projection.options!(opts, [:complete, :assumptions])
