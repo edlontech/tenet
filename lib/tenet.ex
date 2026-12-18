@@ -22,6 +22,18 @@ defmodule Tenet do
   defdelegate witness(model, opts), to: Tenet.ModelChecking
 
   @doc """
+  Runs one fresh fixture from a finding or `{:itf, path}`. `commands:` translates
+  the whole bounded trace to `{:ok, commands}`, `run:` returns ordered events,
+  and `reached?:` returns `true`, `false` or `:inconclusive` on those events.
+  The independent `contract:` checks a prefix unless `complete: true`.
+
+      Tenet.reproduce(report, commands: &Jobs.translate/1, run: &Jobs.run/1,
+        reached?: &Jobs.recovered?/1, contract: Jobs.Contract)
+  """
+  @spec reproduce(map() | {:itf, Path.t()}, keyword()) :: map()
+  defdelegate reproduce(source, opts), to: Tenet.Reproduction
+
+  @doc """
   Mines observations with Quint. Returns a v1 discovery report, not a proof.
 
   Pass a list of nonempty event lists (prefixes unless `complete: true`).
