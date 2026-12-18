@@ -6,6 +6,7 @@ defmodule Tenet.Quint.Verification do
             observations search-observations inductive-invariant synthesize-invariant proofs out out-itf help version)
   @invalid {:error, {:options, :invalid_query}}
 
+  @doc "Runs one Quint query and returns the verdict separately from the ITF trace result."
   @spec run(Path.t(), {atom(), String.t()}, keyword()) ::
           {:ok, {map(), term()}} | {:error, {atom(), atom()}}
   def run(path, {type, label} = query, opts) when type in [:invariant, :temporal, :observation] do

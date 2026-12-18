@@ -2,6 +2,7 @@ defmodule Tenet.ModelChecking.Trace do
   @moduledoc false
   alias Tenet.ModelChecking.Artifact
 
+  @doc "Reads and validates an ITF trace from disk."
   @spec load(Path.t()) :: {:ok, map()} | {:error, {:trace, atom()}}
   def load(path) do
     case Artifact.read(path) do
@@ -10,6 +11,7 @@ defmodule Tenet.ModelChecking.Trace do
     end
   end
 
+  @doc "Checks ITF variable bindings, state values and the optional loop index."
   @spec validate(term()) :: {:ok, map()} | {:error, {:trace, atom()}}
   def validate(%{"states" => [first | _] = states, "vars" => vars} = itf) when is_list(vars) do
     params = Map.get(itf, "params", [])
@@ -64,6 +66,7 @@ defmodule Tenet.ModelChecking.Trace do
   defp value?(v) when is_list(v), do: Enum.all?(v, &value?/1)
   defp value?(v), do: is_boolean(v) or is_binary(v) or is_integer(v)
 
+  @doc "Builds a finite trace for translation, requiring a cycle count only for loops."
   @spec expand(map(), pos_integer() | nil) :: {:ok, map()} | {:error, {:trace, atom()}}
   def expand(itf, cycles) do
     with {:ok, states} <- unroll(itf["states"], itf["loop"], cycles) do
@@ -91,6 +94,7 @@ defmodule Tenet.ModelChecking.Trace do
 
   defp unroll(_, _, _), do: {:error, {:trace, :invalid_expansion}}
 
+  @doc "Saves an ITF trace without overwriting existing Tenet metadata or files."
   @spec save(Path.t(), map(), map()) :: :ok | {:error, atom()}
   def save(_, %{"#meta" => %{"tenet" => _}}, _), do: {:error, :namespace_collision}
 

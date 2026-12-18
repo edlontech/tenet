@@ -3,6 +3,8 @@ defmodule Tenet.Observation do
 
   alias Tenet.Replay
 
+  @doc "Attaches the adapter and registers a fallback check when the test exits."
+  @spec observe(term(), keyword()) :: reference()
   def observe(subject, opts) do
     unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
     {adapter, opts} = Keyword.pop_first(opts, :using)
@@ -40,6 +42,8 @@ defmodule Tenet.Observation do
       end
   end
 
+  @doc "Consumes the caller's handle, drains and detaches the adapter, then checks the events."
+  @spec finish!(reference()) :: Tenet.trace()
   def finish!(handle) do
     registration = Process.delete({__MODULE__, handle})
 

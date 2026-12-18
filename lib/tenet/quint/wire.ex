@@ -31,6 +31,7 @@ defmodule Tenet.Quint.Wire do
   def decode(_, _, _), do: {:error, :invalid_input}
 
   @doc false
+  @spec projections(binary()) :: {:ok, String.t(), String.t()} | {:error, :invalid_output}
   def projections(output) do
     with [number, label] <- Regex.run(@projections, output, capture: :all_but_first),
          {:ok, rule} when is_binary(rule) <- JSON.decode(label) do

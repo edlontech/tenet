@@ -7,6 +7,8 @@ defmodule Tenet.Reproduction do
   alias Tenet.Scenario
 
   @options [:commands, :run, :reached?, :contract, :complete, :cycles, :target, :save_to]
+
+  @doc "Runs a model trace on a fresh fixture and reports reachability and contract results separately."
   @spec reproduce(map() | {:itf, Path.t()}, keyword()) :: map()
   def reproduce(source, opts) do
     with {:ok, config} <- prepare(opts),

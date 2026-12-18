@@ -164,17 +164,4 @@ defmodule Tenet do
 
     Tenet.Replay.check!(trace, Tenet.Replay.prepare!(opts))
   end
-
-  @doc """
-  Hello world.
-
-  ## Examples
-
-      iex> Tenet.hello()
-      :world
-
-  """
-  def hello do
-    :world
-  end
 end

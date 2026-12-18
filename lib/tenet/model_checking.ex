@@ -4,9 +4,11 @@ defmodule Tenet.ModelChecking do
   alias Tenet.ModelChecking.Trace
   alias Tenet.Quint.Verification
 
+  @doc "Checks one invariant or temporal property and reports any counterexample."
   @spec verify(Path.t(), keyword()) :: map()
   def verify(path, opts), do: search(path, opts, :verification, [:invariant, :temporal])
 
+  @doc "Searches for a named observation without checking invariants."
   @spec witness(Path.t(), keyword()) :: map()
   def witness(path, opts), do: search(path, opts, :witness, [:observation])
 

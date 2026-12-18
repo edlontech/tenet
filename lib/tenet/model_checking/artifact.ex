@@ -2,6 +2,7 @@ defmodule Tenet.ModelChecking.Artifact do
   @moduledoc false
   @limit 8 * 1024 * 1024
 
+  @doc "Reads a JSON object from a regular file, rejecting duplicate keys and files over 8 MiB."
   @spec read(Path.t()) :: {:ok, map()} | {:error, atom()}
   def read(path) do
     with {:ok, %{type: :regular}} <- File.stat(path),
@@ -15,6 +16,7 @@ defmodule Tenet.ModelChecking.Artifact do
     end
   end
 
+  @doc "Writes up to 8 MiB of JSON without replacing an existing file."
   @spec publish(Path.t(), map()) :: :ok | {:error, atom()}
   def publish(path, object) do
     data = JSON.encode!(object)

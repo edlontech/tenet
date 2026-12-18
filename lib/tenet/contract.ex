@@ -41,6 +41,13 @@ defmodule Tenet.Contract do
       import ExUnit.Assertions
       import Tenet.Contract, only: [precondition: 4, invariant: 3, completion: 3]
       @before_compile Tenet.Contract
+
+      @doc false
+      @spec __tenet_checks__() :: [
+              {:precondition | :invariant | :completion, String.t(), Path.t(), non_neg_integer(),
+               (term(), term() -> :skip | {:checked, term()})}
+            ]
+      def __tenet_checks__
     end
   end
 
@@ -110,7 +117,6 @@ defmodule Tenet.Contract do
       |> Enum.map(fn entry -> {:{}, [], Tuple.to_list(entry)} end)
 
     quote do
-      @doc false
       def __tenet_checks__, do: unquote(checks)
     end
   end

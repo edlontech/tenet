@@ -4,6 +4,7 @@ defmodule Tenet.Scenario do
   @limit 65_536
   @max_integer 9_007_199_254_740_991
 
+  @doc "Loads the ordered commands from a v1 scenario, raising on unreadable or invalid data."
   @spec load_commands!(Path.t()) :: [Tenet.command()]
   def load_commands!(path) do
     data =
@@ -22,6 +23,7 @@ defmodule Tenet.Scenario do
     end
   end
 
+  @doc "Validates commands and encodes a v1 JSON scenario of at most 64 KiB."
   @spec encode(term()) :: {:ok, binary()} | {:error, atom()}
   def encode(commands) when length(commands) in 1..1000 do
     if Enum.all?(commands, &valid?/1) do
@@ -41,6 +43,7 @@ defmodule Tenet.Scenario do
 
   defp valid?(_), do: false
 
+  @doc "Saves the command sequence as a v1 scenario without replacing an existing file."
   @spec save(Path.t(), [Tenet.command()]) :: :ok | {:error, term()}
   def save(path, commands) do
     with {:ok, data} <- encode(commands) do

@@ -3,6 +3,7 @@ defmodule Tenet.Replay do
 
   alias Tenet.Failure
 
+  @doc "Validates replay options and returns the prepared contract and completion flag."
   @spec prepare!(keyword()) :: {Tenet.contract(), boolean()}
   def prepare!(opts) do
     unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
@@ -33,6 +34,7 @@ defmodule Tenet.Replay do
     contract
   end
 
+  @doc "Checks the trace against a prepared native or Quint contract, raising on failure."
   @spec check!(Tenet.trace(), {Tenet.contract(), boolean()}) :: :ok
   def check!(trace, {path, complete}) when is_binary(path) do
     result = Tenet.Quint.check(path, trace, complete)

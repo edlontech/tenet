@@ -45,7 +45,11 @@ defmodule Tenet.Assertions do
     end
   end
 
+  @typep matcher :: {String.t(), (term() -> boolean())}
+
   @doc false
+  @spec __assert__(Tenet.trace(), :order, [matcher()]) :: :ok
+  @spec __assert__(Tenet.trace(), :never, matcher()) :: :ok
   def __assert__(events, _, _) when not is_list(events),
     do: raise(ArgumentError, "expected a list of events")
 

@@ -17,6 +17,7 @@ defmodule Tenet.Exploration do
     save_to: nil
   ]
 
+  @doc "Runs generated commands on fresh fixtures and checks each event trace against Quint."
   @spec explore!(keyword()) :: :ok
   def explore!(opts) do
     unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
