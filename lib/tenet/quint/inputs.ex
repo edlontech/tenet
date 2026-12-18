@@ -9,6 +9,16 @@ defmodule Tenet.Quint.Inputs do
   @doc "Generates one corpus, then delivers whole command lists in sample order."
   @spec each!(Path.t(), keyword(), ([Tenet.command()], non_neg_integer() -> :ok)) :: :ok
   def each!(model, opts, check) do
+    fold_states!(model, opts, :ok, fn [_init | states], sample, _ ->
+      check.(translate!(states, sample, opts[:command]), sample)
+      :ok
+    end)
+  end
+
+  @doc "Folds complete walks in sample order, including the initial state."
+  @spec fold_states!(Path.t(), keyword(), acc, ([map()], non_neg_integer(), acc -> acc)) :: acc
+        when acc: term()
+  def fold_states!(model, opts, initial, fold) do
     dir =
       Path.join(System.tmp_dir!(), "tenet-#{System.pid()}-#{System.unique_integer([:positive])}")
 
@@ -25,10 +35,8 @@ defmodule Tenet.Quint.Inputs do
           {path, i}
         end
 
-      Enum.each(paths, fn {path, sample} ->
-        states = read!(path, sample, opts[:steps])
-        commands = translate!(states, sample, opts[:command])
-        check.(commands, sample)
+      Enum.reduce(paths, initial, fn {path, sample}, acc ->
+        fold.(read!(path, sample, opts[:steps]), sample, acc)
       end)
     after
       File.rm_rf(dir)
@@ -52,10 +60,11 @@ defmodule Tenet.Quint.Inputs do
          {:ok,
           %{
             "#meta" => %{"status" => "ok"},
-            "states" => [%{"mbt::actionTaken" => "init"} | states]
+            "states" => [%{"mbt::actionTaken" => "init"} = init | states]
           }}
          when length(states) in 1..steps//1 <- JSON.decode(data) do
-      states
+      unless Enum.all?(states, &is_map/1), do: raise("invalid Quint ITF at sample #{sample}")
+      [init | states]
     else
       _ -> raise "invalid Quint ITF at sample #{sample}"
     end
@@ -64,9 +73,6 @@ defmodule Tenet.Quint.Inputs do
   defp translate!(states, sample, command) do
     commands =
       Enum.with_index(states, fn state, index ->
-        unless is_map(state),
-          do: raise("invalid Quint ITF at sample #{sample}, step #{index + 1}")
-
         translate_step!(state, command, sample, index + 1)
       end)
 

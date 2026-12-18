@@ -22,6 +22,69 @@ defmodule Tenet.Discovery.Projection do
     _, _ -> {:error, {:projection, :invalid_input}}
   end
 
+  def model(path, opts) do
+    options!(opts, [:assumptions, :seed, :samples, :steps, :project, :terminal?])
+    true = is_integer(opts[:seed]) and opts[:seed] >= 0
+    true = opts[:samples] in 1..1000 and opts[:steps] in 1..1000
+    project = Keyword.get(opts, :project, fn _ -> %{} end)
+    terminal = Keyword.get(opts, :terminal?, fn _ -> false end)
+    true = is_function(project, 1) and is_function(terminal, 1)
+
+    groups =
+      path
+      |> Tenet.Quint.prepare!()
+      |> Tenet.Quint.Inputs.fold_states!(opts, [], fn states, i, acc ->
+        [walk(states, i + 1, project, terminal) | acc]
+      end)
+      |> Enum.reverse()
+
+    tags = for {_, _, _, _, _, steps} <- groups, {name, _, _} <- steps, uniq: true, do: name
+    schema = schema(Enum.sort(tags), elem(hd(groups), 4))
+    plan = %{source: :quint_sample, identity: nil, schema: schema}
+    evidence = evidence(groups, plan, opts, :quint_sample)
+
+    evidence =
+      if tags == ["step"],
+        do: Map.update!(evidence, :limitations, &[:generic_step | &1]),
+        else: evidence
+
+    {:ok,
+     {Map.put(evidence, :campaign, Map.new(Keyword.take(opts, [:seed, :samples, :steps]))), plan}}
+  catch
+    _, _ -> {:error, {:model, :invalid_sample}}
+  end
+
+  defp walk([init | states], i, project, terminal) do
+    initial = project.(init)
+
+    steps =
+      Enum.with_index(states, 1)
+      |> Enum.map(fn {state, pos} ->
+        name = Map.fetch!(state, "mbt::actionTaken")
+        true = is_binary(name) and label?(name) and name != "init"
+        {name, pos, project.(state)}
+      end)
+
+    complete = terminal.(List.last(states))
+    true = is_boolean(complete)
+    {i, nil, length(states), complete, initial, steps}
+  end
+
+  def fresh(corpus, %{source: :quint_sample, schema: schema}, opts) do
+    options!(opts, @common ++ @bridge)
+    traces = validate!(corpus)
+    plan = trace_plan(opts)
+
+    if is_nil(plan.project) and schema.numbers ++ schema.flags != [] do
+      {:error, {:projection, :missing_bridge}}
+    else
+      ^schema = schema(schema.tags, plan.initial)
+      {:ok, project(traces, Map.put(plan, :schema, schema), opts)}
+    end
+  catch
+    _, _ -> {:error, {:projection, :invalid_input}}
+  end
+
   def fresh(corpus, plan, opts) do
     opts = options!(opts, @common)
     {:ok, project(validate!(corpus), plan, opts)}
