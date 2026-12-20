@@ -10,6 +10,11 @@ defmodule Tenet.MixProject do
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       tenet_targets: targets(Mix.env()),
       docs: docs(),
+      package: [
+        files:
+          ~w(lib .formatter.exs mix.exs README.md guides quint usage-rules.md usage-rules/skills),
+        exclude_patterns: [~r/_test\.qnt$/]
+      ],
       dialyzer: [plt_add_apps: [:ex_unit, :mix]],
       deps: deps()
     ]

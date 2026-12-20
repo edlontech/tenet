@@ -45,3 +45,19 @@ Patterns are independent. Pin an existing value with `^`, ignore a field with `_
 Both assertions evaluate the supplied list once, return `:ok` on success and raise `ExUnit.AssertionError` on mismatch. Neither polls or receives messages.
 
 To check a rule for every prompt, such as starting the oldest pending prompt, use [Contracts and Replay](contracts-and-replay.md). If you need to collect the events first, see [Observing Fixtures](observing-fixtures.md).
+
+## Optional: coding agents
+
+With [Usage Rules](https://usage-rules.hexdocs.pm/readme.html), you can add Tenet's ExUnit rules to `AGENTS.md` and copy the `tenet-verification` skill for discovering properties, checking Quint models and reproducing failures. Merge these options into the list returned by `project/0` in `mix.exs`:
+
+```elixir
+[
+  usage_rules: [
+    file: "AGENTS.md",
+    usage_rules: [:tenet],
+    skills: [location: ".agents/skills", package_skills: [:tenet]]
+  ]
+]
+```
+
+For the test-only dependency above, make `:usage_rules` and `:igniter` available in `:test` and run `MIX_ENV=test mix usage_rules.sync`. If all three dependencies are available in `:dev`, run `mix usage_rules.sync` instead.
