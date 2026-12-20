@@ -6,6 +6,8 @@ defmodule Tenet.Scenario do
 
   @doc "Loads the ordered commands from a v1 scenario, raising on unreadable or invalid data."
   @spec load_commands!(Path.t()) :: [Tenet.command()]
+  # The caller selects the file. Scenario data never selects a path.
+  # sobelow_skip ["Traversal.FileModule"]
   def load_commands!(path) do
     data =
       case File.open!(path, [:read, :binary], &IO.binread(&1, @limit + 1)) do
@@ -52,6 +54,8 @@ defmodule Tenet.Scenario do
     end
   end
 
+  # The caller supplies :save_to and Tenet creates the temporary file beside it.
+  # sobelow_skip ["Traversal.FileModule"]
   defp publish(tmp, path, data) do
     with {:ok, io} <- File.open(tmp, [:write, :exclusive, :binary]) do
       try do

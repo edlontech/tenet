@@ -4,9 +4,10 @@ defmodule Tenet.ModelChecking.Artifact do
 
   @doc "Reads a JSON object from a regular file, rejecting duplicate keys and files over 8 MiB."
   @spec read(Path.t()) :: {:ok, map()} | {:error, atom()}
+  # Paths are caller-selected or private verifier outputs, not fields read from JSON.
+  # sobelow_skip ["Traversal.FileModule"]
   def read(path) do
     with {:ok, %{type: :regular}} <- File.stat(path),
-         # Paths are caller-selected or private verifier outputs, not fields read from JSON.
          # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
          {:ok, data} <- File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1)) do
       decode(data)
@@ -23,6 +24,8 @@ defmodule Tenet.ModelChecking.Artifact do
     if byte_size(data) > @limit, do: {:error, :too_large}, else: write(path, data)
   end
 
+  # The caller supplies :save_to and Tenet creates the temporary file beside it.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write(path, data) do
     tmp = path <> ".#{System.pid()}.#{System.unique_integer([:positive])}"
 

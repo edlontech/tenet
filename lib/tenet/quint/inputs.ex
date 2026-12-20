@@ -18,6 +18,8 @@ defmodule Tenet.Quint.Inputs do
   @doc "Folds complete walks in sample order, including the initial state."
   @spec fold_states!(Path.t(), keyword(), acc, ([map()], non_neg_integer(), acc -> acc)) :: acc
         when acc: term()
+  # Tenet generates the directory name and only cleans up a directory it created.
+  # sobelow_skip ["Traversal.FileModule"]
   def fold_states!(model, opts, initial, fold) do
     dir =
       Path.join(System.tmp_dir!(), "tenet-#{System.pid()}-#{System.unique_integer([:positive])}")
@@ -51,8 +53,9 @@ defmodule Tenet.Quint.Inputs do
     end
   end
 
+  # Tenet names each walk by sample number inside its private temporary directory.
+  # sobelow_skip ["Traversal.FileModule"]
   defp read!(path, sample, steps) do
-    # Tenet named this file inside its own private temporary directory.
     # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
     read = File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1))
 

@@ -99,12 +99,11 @@ defmodule Tenet.Contract do
         description: "duplicate property name: #{inspect(name)}"
     end
 
-    function = :"__tenet_check_#{length(checks)}"
-    entry = {phase, name, caller.file, caller.line, {function, [], []}}
+    entry = {phase, name, caller.file, caller.line, {:__tenet_check__, [], [name]}}
     Module.put_attribute(caller.module, :tenet_checks, entry)
 
     quote do
-      defp unquote(function)(), do: unquote(check)
+      defp __tenet_check__(unquote(name)), do: unquote(check)
     end
   end
 

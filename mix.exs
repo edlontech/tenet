@@ -12,7 +12,7 @@ defmodule Tenet.MixProject do
       docs: docs(),
       package: [
         files:
-          ~w(lib .formatter.exs mix.exs README.md guides quint usage-rules.md usage-rules/skills),
+          ~W(lib .formatter.exs mix.exs README.md guides quint usage-rules.md usage-rules/skills),
         exclude_patterns: [~r/_test\.qnt$/]
       ],
       dialyzer: [plt_add_apps: [:ex_unit, :mix]],
@@ -21,7 +21,7 @@ defmodule Tenet.MixProject do
   end
 
   defp docs do
-    guides = ~w(
+    guides = ~W(
       guides/getting-started.md
       guides/contracts-and-replay.md
       guides/observing-fixtures.md
@@ -36,7 +36,6 @@ defmodule Tenet.MixProject do
       main: "readme",
       extras: [{"README.md", title: "Overview"} | guides],
       groups_for_extras: [Guides: guides],
-      # ExDoc flattens extras but keeps relative links in its Markdown output.
       assets: %{"guides" => "guides"},
       groups_for_modules: [
         "Public API": [
@@ -54,7 +53,6 @@ defmodule Tenet.MixProject do
   defp targets(:test), do: %{"lifecycle" => Tenet.LifecycleTarget, "broken" => Tenet.BrokenTarget}
   defp targets(_), do: %{}
 
-  # Run "mix help compile.app" to learn about applications.
   def application do
     [
       extra_applications: [:logger, :crypto]
@@ -64,13 +62,13 @@ defmodule Tenet.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
+      {:assert_eventually, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.22", only: :dev},
       {:erlexec, "~> 2.7"},
       {:ex_check, "~> 0.16", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
-      {:assert_eventually, "~> 1.0", only: :test},
       {:mimic, "~> 2.0", only: :test},
       {:mix_audit, ">= 0.0.0", only: [:dev, :test], runtime: false},
       {:oeditus_credo, "~> 0.8", only: [:dev], runtime: false},

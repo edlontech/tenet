@@ -137,6 +137,8 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
+  # Tenet generates the directory name and only cleans up a directory it created.
+  # sobelow_skip ["Traversal.FileModule"]
   defp worker(command, args, :verify, owner) do
     dir =
       Path.join(
@@ -267,8 +269,9 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
+  # The caller selects a trusted local model, not an uploaded file. Absolute paths are allowed.
+  # sobelow_skip ["Traversal.FileModule"]
   defp check_binding(path) do
-    # The caller selects a trusted local model, not an uploaded file. Absolute paths are allowed.
     # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
     case File.read(path) do
       {:ok, source} ->

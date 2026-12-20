@@ -44,9 +44,10 @@ defmodule Tenet.ModelChecking do
     do:
       is_binary(v) and String.valid?(v) and String.trim(v) != "" and not String.contains?(v, "\0")
 
+  # The caller selects the trusted model, never a path from imported metadata.
+  # sobelow_skip ["Traversal.FileModule"]
   defp digest(path) do
     if is_binary(path) and String.valid?(path) and File.regular?(path) do
-      # The caller selects the trusted model, never a path from imported metadata.
       # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
       {:ok, :crypto.hash(:sha256, File.read!(path)) |> Base.encode16(case: :lower)}
     else
