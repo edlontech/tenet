@@ -73,6 +73,27 @@ defmodule Tenet.ModelCheckingTest do
              Tenet.verify(@model, invariant: "safe", main: "lifecycle")
   end
 
+  test "verifier failure keeps a bounded local diagnostic but no evidence", %{tmp_dir: dir} do
+    message = "type error in /private/model.qnt\n" <> String.duplicate("é", 2000)
+    respond(dir, 1, Map.merge(@violation, %{status: "failure", message: message}), @itf)
+
+    report = Tenet.verify(@model, invariant: "safe", save_to: Path.join(dir, "bad.itf.json"))
+
+    assert %{
+             status: :error,
+             stage: :verification,
+             reason: :verifier_failure,
+             trace: :none,
+             save: :no_artifact,
+             diagnostic: diagnostic
+           } = report
+
+    assert String.starts_with?(diagnostic, "type error in /private/model.qnt\n")
+    assert String.valid?(diagnostic) and byte_size(diagnostic) <= 2048
+    refute Map.has_key?(report, :private)
+    refute JSON.encode!(Report.public(report)) =~ "private"
+  end
+
   test "a timeout cannot authorize a counterexample", %{tmp_dir: dir} do
     respond(dir, 1, Map.put(@violation, :message, "timeout"), @itf)
     assert %{status: :error, trace: :none} = Tenet.verify(@model, invariant: "safe")

@@ -129,6 +129,21 @@ defmodule Tenet.Quint.Verification do
        }),
        do: %{status: :error, stage: :verification, reason: :deadlock}
 
+  defp decode(_, 1, %{
+         "stage" => "verifying",
+         "status" => "failure",
+         "errors" => [],
+         "message" => message
+       })
+       when is_binary(message) and message != "" do
+    %{
+      status: :error,
+      stage: :verification,
+      reason: :verifier_failure,
+      diagnostic: String.byte_slice(message, 0, 2048) |> :binary.copy()
+    }
+  end
+
   defp decode(q, code, %{"stage" => "verifying", "status" => status, "errors" => []} = s) do
     case verdict(q, code, status, s) do
       :error -> ambiguous()

@@ -47,7 +47,7 @@ defmodule Tenet.ModelChecking.Report do
   @doc false
   @spec model(map(), map() | nil) :: map()
   def model(fields, itf) do
-    report = Map.merge(@model, Map.take(fields, Map.keys(@model)))
+    report = Map.merge(@model, Map.take(fields, [:diagnostic | Map.keys(@model)]))
 
     case {report.kind, report.status} do
       {:verification, :counterexample} -> evidence(report, itf)
@@ -88,7 +88,7 @@ defmodule Tenet.ModelChecking.Report do
     end
   end
 
-  @doc "Projects a Tenet report to JSON-ready fields without its executable evidence."
+  @doc "Projects a Tenet report to JSON-ready fields without executable evidence or verifier diagnostics."
   @spec public(map()) :: map()
   def public(report) do
     schema = if report.kind == :reproduction, do: @reproduction, else: @model

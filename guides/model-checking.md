@@ -49,6 +49,8 @@ json = JSON.encode!(Report.public(finding))
 
 Check the verdict, trace and save independently. `:inconclusive` means an explicitly incomplete search. `:invalid_model` and `:error` are failures, not evidence against the property. Check `stage` and `reason`. A checker without ITF output can still report a counterexample (`trace: :unavailable`). Invalid ITF gives `trace: :invalid` and `trace_error`. Neither is runnable. Results without findings have `trace: :none`.
 
+If `verify/2` or `witness/2` returns `reason: :verifier_failure`, inspect `report.diagnostic` locally for up to 2,048 bytes of Quint's error message. It can contain paths and model details. `Report.public/1` omits it. An unrecognized result stays `:unexpected_result`.
+
 Translate only actions the fixture can control. Here `input` is explicit in the model. Do not copy its predicted commits into the fixture. The single job has ID 1.
 
 ```elixir
