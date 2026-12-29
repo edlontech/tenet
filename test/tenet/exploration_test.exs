@@ -43,7 +43,7 @@ defmodule Tenet.ExplorationTest do
     #!/bin/sh
     set -eu
     echo "$1" >> "#{dir}/calls"
-    if [ "$1" = run ]; then
+    if [ "$1" != repl ]; then
       for arg; do case "$arg" in --out-itf=*) out=${arg#--out-itf=};; esac; done
       for n in 0 1; do echo '#{data}' > "${out%/*}/walk_$n.itf.json"; done
     else
@@ -88,6 +88,27 @@ defmodule Tenet.ExplorationTest do
     assert_raise ArgumentError, fn -> Tenet.explore!(%{}) end
     refute File.exists?(log)
     refute File.exists?(Path.join(dir, "missing"))
+  end
+
+  test "a named run replaces the sample budget", %{tmp_dir: dir, options: opts, log: log} do
+    quint(dir, ~S|printf '0\n""\n'|)
+    named = Keyword.drop(opts, [:samples, :steps])
+
+    for bad <- ["two words", "", 1, false] do
+      assert_raise ArgumentError, fn -> Tenet.explore!([{:test, bad} | named]) end
+    end
+
+    for key <- [:samples, :steps] do
+      assert_raise ArgumentError, fn ->
+        Tenet.explore!([{:test, "cancelTest"}, {key, 1} | named])
+      end
+    end
+
+    refute File.exists?(log)
+    assert :ok = Tenet.explore!([{:test, "cancelTest"} | named])
+    assert_received {:ran, @walk}
+    refute_received {:ran, _}
+    assert ["test", "repl", _] = String.split(File.read!(log), "\n", trim: true)
   end
 
   test "only actual observations go to the checker once per sample", %{

@@ -8,6 +8,9 @@ module explore {
     nondet client = Set(1, 2).oneOf()
     all { lastClient' = client, prediction' = prediction }
   }
+  // A directed scenario for `test: "rereadTest"`, which records no picks.
+  action read(client: int): bool = all { lastClient' = client, prediction' = prediction }
+  run rereadTest = init.then(read(2)).then(read(1)).then(read(1))
   val readHappened = lastClient != 0
   val stable = prediction == 0
 

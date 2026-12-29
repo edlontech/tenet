@@ -137,7 +137,7 @@ result =
 
 With `save_to:`, model search saves an ITF trace. Reproduction saves **commands** only on a completed run with a contract violation. Check `result.save == :saved` and review the file. Use a new path in an existing directory. Never trim commands by a failing event index.
 
-For sampled inputs instead of a specific finding, `Tenet.explore!/1` takes `command:` for **one** non-initial model state, unlike the whole-trace `commands:` above. It can save the same command format on a violation.
+For sampled inputs instead of a specific finding, `Tenet.explore!/1` takes `command:` for **one** non-initial model state, unlike the whole-trace `commands:` above. It can save the same command format on a violation. Pass `test: "name"` in place of `samples:` and `steps:` to drive the fixture with one authored Quint `run`. Those states carry no `mbt::` variables, so translate from model variables.
 
 ```elixir
 test "retrying a committed job does not commit it twice" do

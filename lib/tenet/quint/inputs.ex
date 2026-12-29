@@ -15,7 +15,10 @@ defmodule Tenet.Quint.Inputs do
     end)
   end
 
-  @doc "Folds complete walks in sample order, including the initial state."
+  @doc """
+  Folds complete walks in sample order, including the initial state.
+  A named `test:` run is one walk, whose first state is not checked for `init`.
+  """
   @spec fold_states!(Path.t(), keyword(), acc, ([map()], non_neg_integer(), acc -> acc)) :: acc
         when acc: term()
   # Tenet generates the directory name and only cleans up a directory it created.
@@ -28,7 +31,7 @@ defmodule Tenet.Quint.Inputs do
 
     try do
       File.chmod!(dir, 0o700)
-      generate!(model, dir, Keyword.take(opts, [:seed, :samples, :steps]))
+      generate!(model, dir, Keyword.take(opts, [:seed, :samples, :steps, :test]))
 
       paths =
         for i <- 0..(opts[:samples] - 1) do
@@ -38,7 +41,7 @@ defmodule Tenet.Quint.Inputs do
         end
 
       Enum.reduce(paths, initial, fn {path, sample}, acc ->
-        fold.(read!(path, sample, opts[:steps]), sample, acc)
+        fold.(read!(path, sample, opts[:steps], opts[:test]), sample, acc)
       end)
     after
       File.rm_rf(dir)
@@ -55,18 +58,15 @@ defmodule Tenet.Quint.Inputs do
 
   # Tenet names each walk by sample number inside its private temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
-  defp read!(path, sample, steps) do
+  defp read!(path, sample, steps, test) do
     # credo:disable-for-next-line OeditusCredo.Check.Security.PathTraversal
     read = File.open(path, [:read, :binary], &IO.binread(&1, @limit + 1))
 
     with {:ok, data} when is_binary(data) and byte_size(data) <= @limit <- read,
-         {:ok,
-          %{
-            "#meta" => %{"status" => "ok"},
-            "states" => [%{"mbt::actionTaken" => "init"} = init | states]
-          }}
-         when length(states) in 1..steps//1 <- JSON.decode(data) do
-      unless Enum.all?(states, &is_map/1), do: raise("invalid Quint ITF at sample #{sample}")
+         {:ok, %{"#meta" => %{"status" => "ok"}, "states" => [init | states]}}
+         when length(states) in 1..steps//1 <- JSON.decode(data),
+         true <- test != nil or match?(%{"mbt::actionTaken" => "init"}, init),
+         true <- Enum.all?([init | states], &is_map/1) do
       [init | states]
     else
       _ -> raise "invalid Quint ITF at sample #{sample}"
@@ -95,6 +95,9 @@ defmodule Tenet.Quint.Inputs do
   rescue
     # Not reraise: the original message and stacktrace arguments can carry ITF data.
     # credo:disable-for-next-line Credo.Check.Warning.RaiseInsideRescue
-    _ -> raise "translation failed at sample #{sample}, step #{step}"
+    _ -> raise "translation failed at sample #{sample}, step #{step}" <> hint(state)
   end
+
+  defp hint(%{"mbt::actionTaken" => ""}), do: ": anonymous action, name it in the model"
+  defp hint(_), do: ""
 end

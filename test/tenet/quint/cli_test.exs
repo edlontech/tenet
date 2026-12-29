@@ -45,6 +45,22 @@ defmodule Tenet.Quint.CLITest do
            """
   end
 
+  test "a named run is one seeded trace", %{tmp_dir: dir, spec: spec} do
+    log = Path.join(dir, "request")
+    executable(dir, ~s|printf '%s\\n' "$@" >> "#{log}"|)
+    assert :ok = CLI.generate(spec, dir, seed: 12, test: "commitTest")
+
+    assert File.read!(log) == """
+           test
+           #{spec}
+           --backend=rust
+           --seed=12
+           --max-samples=1
+           --match=^commitTest$
+           --out-itf=#{dir}/walk_{seq}.itf.json
+           """
+  end
+
   test "simulation output is not a verdict", %{tmp_dir: dir, spec: spec} do
     generate = fn -> CLI.generate(spec, dir, @simulation) end
     assert {:error, :quint_not_found} = generate.()

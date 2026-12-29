@@ -62,6 +62,31 @@ defmodule Tenet.ExplorationIntegrationTest do
   end
 
   @tag :quint
+  test "a named run directs the same fixture" do
+    explore = fn mode, name ->
+      Tenet.explore!(
+        model: @model,
+        contract: @model,
+        seed: 7,
+        test: name,
+        command: fn %{"lastClient" => %{"#bigint" => id}} -> ["read", String.to_integer(id)] end,
+        run: &run(&1, mode)
+      )
+    end
+
+    assert :ok = explore.(:clean, "rereadTest")
+    assert_received {:finished, [["read", 2], ["read", 1], ["read", 1]], [:one, :one, :one]}
+
+    assert_raise ExUnit.AssertionError, ~r/event 2 · stable reads/, fn ->
+      explore.(:faulty, "rereadTest")
+    end
+
+    assert_raise RuntimeError, ~r/Quint generation failed/, fn ->
+      explore.(:clean, "missingTest")
+    end
+  end
+
+  @tag :quint
   test "Quint errors show the model line but no events", %{tmp_dir: dir} do
     model = Path.join(dir, "typo.qnt")
 

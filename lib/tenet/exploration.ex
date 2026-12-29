@@ -13,6 +13,7 @@ defmodule Tenet.Exploration do
     :seed,
     :samples,
     :steps,
+    :test,
     complete: false,
     save_to: nil
   ]
@@ -26,7 +27,9 @@ defmodule Tenet.Exploration do
     model = Quint.prepare!(opts[:model])
     contract = Quint.prepare!(opts[:contract])
     target = destination!(opts[:save_to])
-    inputs = Keyword.take(opts, [:seed, :samples, :steps, :command])
+    inputs = Keyword.take(opts, [:seed, :samples, :steps, :command, :test])
+    # One trace, bounded like the longest walk.
+    inputs = if opts[:test], do: inputs ++ [samples: 1, steps: 1000], else: inputs
 
     Quint.Inputs.each!(model, inputs, fn commands, sample ->
       events = opts[:run].(commands)
@@ -50,10 +53,7 @@ defmodule Tenet.Exploration do
         do: raise(ArgumentError, "expected a unary function for #{inspect(key)}")
     end
 
-    for key <- [:samples, :steps] do
-      unless opts[key] in 1..1000,
-        do: raise(ArgumentError, "expected 1..1000 for #{inspect(key)}")
-    end
+    validate_budget!(opts[:test], opts[:samples], opts[:steps])
 
     unless is_integer(opts[:seed]) and opts[:seed] >= 0,
       do: raise(ArgumentError, "expected a nonnegative integer for :seed")
@@ -61,6 +61,19 @@ defmodule Tenet.Exploration do
     unless is_boolean(opts[:complete]),
       do: raise(ArgumentError, "expected a boolean for :complete")
   end
+
+  defp validate_budget!(nil, samples, steps) do
+    unless samples in 1..1000, do: raise(ArgumentError, "expected 1..1000 for :samples")
+    unless steps in 1..1000, do: raise(ArgumentError, "expected 1..1000 for :steps")
+  end
+
+  defp validate_budget!(test, nil, nil) do
+    unless is_binary(test) and test =~ ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/,
+      do: raise(ArgumentError, "expected the name of a Quint run for :test")
+  end
+
+  defp validate_budget!(_, _, _),
+    do: raise(ArgumentError, ":test replaces :samples and :steps")
 
   defp destination!(nil), do: nil
 

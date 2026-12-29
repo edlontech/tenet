@@ -49,24 +49,36 @@ defmodule Tenet.Quint.CLI do
     end
   end
 
-  @doc "Runs one simulation. Exit zero says nothing about the generated files or their verdicts."
+  @doc """
+  Runs one simulation, or the named `test:` run, which has no `mbt::` variables.
+  Exit zero says nothing about the generated files or their verdicts.
+  """
   @spec generate(Path.t(), Path.t(), keyword()) :: :ok | {:error, term()}
   def generate(path, dir, opts) do
     with {:ok, path, command} <- preflight(path) do
-      args = [
-        "run",
-        path,
-        "--backend=rust",
-        "--n-threads=1",
-        "--mbt",
-        "--seed=#{opts[:seed]}",
-        "--max-samples=#{opts[:samples]}",
-        "--n-traces=#{opts[:samples]}",
-        "--max-steps=#{opts[:steps]}",
-        "--out-itf=#{Path.join(dir, "walk_{seq}.itf.json")}"
-      ]
+      seed = "--seed=#{opts[:seed]}"
 
-      with {:ok, _} <- invoke(command, args, nil), do: :ok
+      args =
+        case opts[:test] do
+          nil ->
+            [
+              "run",
+              path,
+              "--backend=rust",
+              "--n-threads=1",
+              "--mbt",
+              seed,
+              "--max-samples=#{opts[:samples]}",
+              "--n-traces=#{opts[:samples]}",
+              "--max-steps=#{opts[:steps]}"
+            ]
+
+          test ->
+            ["test", path, "--backend=rust", seed, "--max-samples=1", "--match=^#{test}$"]
+        end
+
+      out = "--out-itf=#{Path.join(dir, "walk_{seq}.itf.json")}"
+      with {:ok, _} <- invoke(command, args ++ [out], nil), do: :ok
     end
   end
 

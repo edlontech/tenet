@@ -71,6 +71,10 @@ defmodule Tenet do
   whole list, runs it in order on a fresh fixture, synchronizes, cleans up and
   returns 1 to 1,000 projected events. Both functions run in the caller.
 
+  `test: "name"` replaces `:samples` and `:steps` with the one trace of that
+  Quint `run`. Its states hold only model variables, with no `mbt::` action
+  name or picks, so `:command` must read the variables.
+
   Returns `:ok` only if all histories pass. `:complete` defaults to `false`.
   The first violation raises `ExUnit.AssertionError`. Only then, if `:save_to`
   is supplied, Tenet tries to save all commands without replacing a file.

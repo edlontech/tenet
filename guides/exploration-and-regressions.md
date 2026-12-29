@@ -75,8 +75,35 @@ Run `mix test --only quint`. Supply trusted local generator and checker paths, a
 
 ## Write the fixture callbacks
 
-- **Translate** one non-initial ITF (Informal Trace Format) state into one command. Extract only inputs, including any clock deliveries you control. Reject missing choices. Use synthetic IDs, never prompt text, credentials or other sensitive data.
+- **Translate** one non-initial ITF (Informal Trace Format) state into one command. Extract only inputs, including any clock deliveries you control. Reject missing choices. Use synthetic IDs, never prompt text, credentials or other sensitive data. An unnamed action is recorded as `""` in `mbt::actionTaken`. If the translator fails on one, the error says so: name the action in the model, or translate from picks and variables instead.
 - **Run** the whole list once per sample in the test process. Validate tags, arities and ranges before starting anything. Start fresh, execute in order, synchronize with the application and clean up even on failure. Raise if execution was incomplete. A command may produce several events or none. Return 1 to 1,000 ordered, redacted events for the checker.
+
+## Run a named scenario
+
+A Quint `run` is a scenario you wrote yourself. Add an action that takes the client as a parameter, and a run that chains it, inside `module explore`:
+
+```quint
+  action read(client: int): bool = all { lastClient' = client, prediction' = prediction }
+  run rereadTest = init.then(read(2)).then(read(1)).then(read(1))
+```
+
+Pass `test:` in place of `samples:` and `steps:`:
+
+```elixir
+@tag :quint
+test "client 1 reads twice after client 2" do
+  Tenet.explore!(
+    model: @model,
+    contract: @model,
+    seed: 7,
+    test: "rereadTest",
+    command: fn %{"lastClient" => %{"#bigint" => id}} -> ["read", String.to_integer(id)] end,
+    run: &run/1
+  )
+end
+```
+
+One `quint test` produces one trace of at most 1,000 steps, checked and saved like a sample. Its states hold only the model's variables: there is no `mbt::actionTaken` or `mbt::nondetPicks`, so the translator reads variables such as `lastClient`. The seed still decides any `nondet` choice inside the run. A run that returns false, or a name that matches no run, fails generation with `RuntimeError`.
 
 ## Save a failing scenario
 

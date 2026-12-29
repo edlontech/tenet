@@ -139,6 +139,44 @@ defmodule Tenet.Quint.InputsTest do
     cleaned(dir)
   end
 
+  test "a named run has no simulator variables", %{tmp_dir: dir, spec: spec} do
+    opts = [seed: 2, samples: 1, steps: 4, test: "tickTest", command: &Map.fetch!(&1, "choice")]
+    generate(dir, write(walk([%{"x" => 0}, @tick, @tick])))
+
+    assert :ok =
+             Inputs.each!(spec, opts, fn commands, 0 ->
+               send(self(), {:run, commands})
+               :ok
+             end)
+
+    assert_received {:run, [["tick"], ["tick"]]}
+    generate(dir, write(walk([false, @tick])))
+
+    assert_raise RuntimeError, ~r/ITF.*sample 0/, fn ->
+      Inputs.each!(spec, opts, fn _, _ -> flunk() end)
+    end
+
+    cleaned(dir)
+  end
+
+  test "an anonymous action explains a failed translation", %{tmp_dir: dir, spec: spec} do
+    step = fn name -> %{"mbt::actionTaken" => name, "choice" => ["tick"]} end
+    opts = Keyword.put(options(), :command, fn %{"mbt::actionTaken" => "tick"} -> ["tick"] end)
+    generate(dir, write(walk([@init, step.("tick"), step.("")])))
+
+    assert_raise RuntimeError, ~r/sample 0, step 2: anonymous action/, fn ->
+      Inputs.each!(spec, opts, fn _, _ -> flunk() end)
+    end
+
+    generate(dir, write(walk([@init, step.("other")])))
+    error = assert_raise RuntimeError, fn -> Inputs.each!(spec, opts, fn _, _ -> flunk() end) end
+    assert error.message == "translation failed at sample 0, step 1"
+
+    # The model may leave actions unnamed when the translator does not read the name.
+    generate(dir, write(walk([@init, step.("")])))
+    assert :ok = Inputs.each!(spec, options(), fn [["tick"]], 0 -> :ok end)
+  end
+
   test "translator failures and size errors stop before execution", %{tmp_dir: dir, spec: spec} do
     for state <- [%{"other" => "SECRET"}, %{"choice" => ["SECRET"]}] do
       generate(dir, write(walk([@init, @tick, state])))
