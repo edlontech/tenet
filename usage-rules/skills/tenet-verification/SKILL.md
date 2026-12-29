@@ -1,6 +1,6 @@
 ---
 name: tenet-verification
-description: "Use when discovering invariants from Elixir traces, configuring tenet_targets in mix.exs, running Quint through mix tenet.discover or mix tenet.challenge, checking a .qnt design with Tenet.verify or Tenet.witness, or turning a counterexample into an ExUnit regression with Tenet.reproduce."
+description: "Use when discovering invariants from Elixir traces, configuring tenet_targets in mix.exs, running Quint through mix tenet.discover or mix tenet.challenge, checking a Quint or Choreo model with Tenet.verify or Tenet.witness, or turning a counterexample into an ExUnit regression with Tenet.reproduce."
 ---
 
 # Discover and check a property with Tenet
@@ -105,6 +105,14 @@ finding = Tenet.verify(model, [invariant: "atMostOne", step: "faulty"] ++ opts)
 - Verify one `invariant:` or `temporal:` per call. Encode premises in the model or formula. `assumptions:` only labels them. Search needs `init` and `step`, not a trace checker.
 - A witness establishes reachability, not safety. Report `backend`, `method`, `scope` and `max_steps` from the result. Neither `:checked` nor `:not_reached` extends beyond that scope. For `:inconclusive`, `:invalid_model` or `:error`, inspect `stage` and `reason` instead of claiming a pass.
 - Report model findings separately from trace availability and `save`. Without an implementation, stop here. Without a usable trace, do not invent commands.
+
+### Distributed protocols with Choreo
+
+Use Choreo when processes have local state and react to messages or timeouts. Its message sets do not preserve FIFO order or duplicate copies. Model those explicitly if the property depends on them. Prefer plain Quint for a single actor.
+
+- Point Tenet at the protocol `.qnt` file, not the library. Pin the imports. Check the property with the requested backend, never silently switch on error.
+- If every action is `step`, use `project:` to extract integer or boolean facts from the protocol's namespaced state. Inspect the actual trace for the key. See `deps/tenet/guides/choreo.md` for a two-phase commit example.
+- A process pick alone may not identify an input. Record the delivery or timeout the fixture controls in a model variable, especially for named runs without picks. Never turn predicted broadcasts or post-states into fixture commands.
 
 ## Reproduce the inputs, not the predicted outcome
 

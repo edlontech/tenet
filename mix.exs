@@ -27,6 +27,7 @@ defmodule Tenet.MixProject do
       guides/observing-fixtures.md
       guides/quint-checker.md
       guides/model-checking.md
+      guides/choreo.md
       guides/discovery-and-challenge.md
       guides/mix-tasks.md
       guides/exploration-and-regressions.md

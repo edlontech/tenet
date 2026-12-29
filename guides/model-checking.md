@@ -26,6 +26,8 @@ Use a trusted `.qnt` file and exactly one named `invariant:` or `temporal:` for 
 - `assumptions:` takes atom or string labels, **not** verifier constraints. Encode premises in the formula or model. Adding a label never makes a property hold.
 - Cold backends may fetch and compile dependencies. Give the calling ExUnit test a suitable timeout, especially for Veil. Run real checks with `mix test --only quint`; `mix test --exclude quint` runs native controls.
 
+For per-process state, message delivery and timeouts, see [Distributed protocols with Choreo](choreo.md).
+
 ## Save the finding, then replay inputs
 
 Run this example in the repository's test environment, in an ExUnit test with `@tag :tmp_dir` and `%{tmp_dir: dir}`. Keep the original report in memory. Publish only its public fields:
