@@ -6,13 +6,17 @@ defmodule Tenet.MixProject do
       app: :tenet,
       version: "0.1.0",
       elixir: "~> 1.20",
+      description:
+        "Check event sequences in ExUnit with contracts, replay, and optional Quint models.",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       tenet_targets: targets(Mix.env()),
       docs: docs(),
       package: [
+        licenses: ["MIT"],
+        links: %{"GitHub" => "https://github.com/edlontech/tenet"},
         files:
-          ~W(lib .formatter.exs mix.exs README.md guides quint usage-rules.md usage-rules/skills),
+          ~W(lib .formatter.exs mix.exs README.md LICENSE guides quint usage-rules.md usage-rules/skills),
         exclude_patterns: [~r/_test\.qnt$/]
       ],
       dialyzer: [plt_add_apps: [:ex_unit, :mix]],

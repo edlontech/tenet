@@ -23,9 +23,11 @@ You can use that contract in every parameterised case. Tenet steps through the e
 
 Add [Tenet](https://hex.pm/packages/tenet) to your test dependencies in `mix.exs` and run `mix deps.get`:
 
+<!-- x-release-please-start-version -->
 ```elixir
 {:tenet, "~> 0.1.0", only: :test}
 ```
+<!-- x-release-please-end -->
 
 ## Quick Start
 
