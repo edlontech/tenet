@@ -15,7 +15,7 @@ defmodule Tenet.Discovery.Pager do
   The limits cap histories per page and rules per block. They exist to force paging in tests.
   """
   @spec mine(map(), [atom()], pos_integer(), pos_integer()) ::
-          {:ok, [map()]} | {:error, {atom(), atom()}}
+          {:ok, [map()]} | {:error, {atom(), atom() | {:candidate_budget, pos_integer()}}}
   def mine(e, families, history_limit \\ 1000, rule_limit \\ @block) do
     s = e.schema
     n = length(s.tags)
@@ -23,7 +23,7 @@ defmodule Tenet.Discovery.Pager do
     fs = for {f, i} <- Enum.with_index(@families, 1), f in families, do: i
     schema = [widths, fs]
     [[count]] = call(schema, %{op: 1, n: 0})
-    if count > 10_000, do: throw({:catalog, :candidate_budget})
+    if count > 10_000, do: throw({:catalog, {:candidate_budget, count}})
 
     rules =
       1..count//1

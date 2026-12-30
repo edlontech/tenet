@@ -1,6 +1,6 @@
 # Quint Checker
 
-Pass a trusted local `.qnt` path as `contract:` to check events against a Quint model instead of a [native contract](contracts-and-replay.md). The same path works with `Tenet.replay!/2` and `Tenet.observe/2`. Tenet resolves relative paths against the current directory when you call.
+Pass a trusted local `.qnt` path as `contract:` to check events against a Quint model instead of a [native contract](contracts-and-replay.md). The same path works with `Tenet.replay!/2` and `Tenet.observe/2`. `exercises:` and `assert_violation` need a native contract. Tenet resolves relative paths against the current directory when you call.
 
 ## Requirements
 

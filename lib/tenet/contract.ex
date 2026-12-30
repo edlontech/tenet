@@ -27,7 +27,8 @@ defmodule Tenet.Contract do
       end
 
   Each name must be a unique, nonempty string literal. Checks fail on a raised
-  ExUnit assertion, `false` or `nil`. Any other normal return passes.
+  ExUnit assertion, `false` or `nil`. Returning `:error` or an `:error` tuple is
+  a contract error, so it cannot pass by accident. Any other normal return passes.
   """
 
   @callback initial_state() :: term()

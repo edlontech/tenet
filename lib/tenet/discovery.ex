@@ -15,7 +15,14 @@ defmodule Tenet.Discovery do
          {:ok, findings} <- Pager.mine(e, families) do
       Report.discovery(Map.put(e, :families, families), plan, findings)
     else
-      {:error, {stage, reason}} -> Report.error(:discovery, stage, reason)
+      # The count tells the caller how far to narrow `families:`.
+      {:error, {stage, {:candidate_budget, count}}} ->
+        :discovery
+        |> Report.error(stage, :candidate_budget)
+        |> Map.merge(%{candidates: count, limits: %{candidates: 10_000}})
+
+      {:error, {stage, reason}} ->
+        Report.error(:discovery, stage, reason)
     end
   rescue
     _ -> Report.error(:discovery, :options, :invalid_input)

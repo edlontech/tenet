@@ -3,6 +3,53 @@ defmodule Tenet.AssertionsTest do
 
   import Tenet.Assertions
 
+  defmodule Queue do
+    use Tenet.Contract
+
+    def initial_state, do: []
+    def transition({:queued, id}, pending), do: pending ++ [id]
+    def transition({:removed, id}, pending), do: List.delete(pending, id)
+
+    precondition("only pending prompts can be removed", {:removed, id}, pending,
+      do: id in pending
+    )
+
+    invariant("at most one pending prompt", pending, do: length(pending) <= 1)
+    completion("queue drained", pending, do: pending == [])
+  end
+
+  test "the named rule must be the first violation" do
+    opts = [contract: Queue, rule: "only pending prompts can be removed"]
+    assert :ok = assert_violation([{:removed, 7}], opts)
+
+    assert :ok =
+             assert_violation([{:queued, 7}],
+               contract: Queue,
+               rule: "queue drained",
+               complete: true
+             )
+
+    passed =
+      assert_raise ExUnit.AssertionError, fn ->
+        assert_violation([{:queued, 7}, {:removed, 7}], opts)
+      end
+
+    assert passed.message =~ "the trace passed"
+
+    other =
+      assert_raise ExUnit.AssertionError, fn ->
+        assert_violation([{:queued, 7}, {:queued, 8}, {:removed, 9}], opts)
+      end
+
+    assert other.message =~ ~s("at most one pending prompt" failed first \(event 2\))
+
+    assert_raise RuntimeError, ~r/unhandled event 1/, fn -> assert_violation([:unknown], opts) end
+
+    assert_raise ArgumentError, ~r/:rule/, fn ->
+      assert_violation([], contract: Queue, rule: "typo")
+    end
+  end
+
   test "matches pinned values and partial maps" do
     id = 7
 

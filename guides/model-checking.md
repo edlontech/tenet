@@ -16,7 +16,7 @@ model = "test/fixtures/recovery.qnt"
   Tenet.witness(model, observation: "recoveryAfterCommit", backend: :apalache, max_steps: 4)
 ```
 
-The first call checks safety within four steps. The second checks that the scenario is possible, not that safety holds. `:not_reached` means a completed search missed its goal within scope. It is not global impossibility. For example, `replayed` in `test/fixtures/lifecycle.qnt` is out of reach at two steps but reachable at six.
+The first call checks safety within four steps. The second checks that the scenario is possible, not that safety holds. From a shell, [`mix tenet.verify` and `mix tenet.witness`](mix-tasks.md#check-a-model) run the same searches. `:not_reached` means a completed search missed its goal within scope. It is not global impossibility. For example, `replayed` in `test/fixtures/lifecycle.qnt` is out of reach at two steps but reachable at six.
 
 Use a trusted `.qnt` file and exactly one named `invariant:` or `temporal:` for `Tenet.verify/2`, or one `observation:` for `Tenet.witness/2`. Temporal and observation searches disable automatic invariants. A search needs an initializer and a step, not a `tenet/2` function. To check **captured events** with a Quint `contract:`, you do need [the pure trace checker](quint-checker.md).
 

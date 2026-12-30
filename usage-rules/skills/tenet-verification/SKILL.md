@@ -57,7 +57,7 @@ Read stdout and the exit code separately. Expect one JSON object with `version: 
 | Discovery, 0 | `completed` means the search ran. Inspect `supported`, `contradicted`, `inconclusive` and witnesses. Choose a candidate to challenge. |
 | Challenge, 0 | `supported` applies to these observations only. Check which cases actually exercised the rule. |
 | Challenge, 1 | Inspect `findings` and the failing `witness`. `contradicted` rejects a hypothesis; `violation` fails an authored checker. Confirm on a fresh fixture before reporting a defect. |
-| Either, 2 | Read `status`, `stage` and `reason` when present. For `inconclusive`, seek missing evidence. For `unknown_target` or `invalid_target`, check the key, test compilation and callback return shapes. Fix model or tool errors before retrying. |
+| Either, 2 | Read `status`, `stage` and `reason` when present. For `inconclusive`, seek missing evidence. For `unknown_target` or `invalid_target`, check the key, test compilation and callback return shapes. For `candidate_budget`, compare `candidates` with `limits.candidates` and narrow `families:`. Fix model or tool errors before retrying. |
 
 Expect discovery to support `count(committed) = count(submitted)` at completion. Challenge should exit **1** for job 2. Remove the second commit in the example, recompile and rerun challenge: expect **0**. Neither synthetic run proves anything about the application. If a legal cancellation permits zero commits, equality is too strong. Check **at most one commit per job** instead.
 
@@ -90,7 +90,16 @@ module jobs {
 }
 ```
 
-Tenet exposes discovery and challenge as Mix tasks. For verification, witness search and reproduction, use the Elixir API in a tagged ExUnit test or a script run with `MIX_ENV=test mix run path/to/script.exs`. Keep the original `finding` in memory for reproduction.
+From a shell, run one query per call. Read the JSON report and the exit code: 0 for checked or reached, 1 for a counterexample or a target not reached, 2 for no verdict.
+
+```sh
+MIX_ENV=test mix compile
+MIX_ENV=test mix tenet.verify test/fixtures/jobs.qnt --invariant atMostOne --backend apalache --max-steps 2 --format json
+MIX_ENV=test mix tenet.witness test/fixtures/jobs.qnt --observation retried --backend apalache --max-steps 2 --format json
+MIX_ENV=test mix tenet.verify test/fixtures/jobs.qnt --invariant atMostOne --step faulty --backend apalache --max-steps 2 --save-to test/fixtures/duplicate.itf.json --format json
+```
+
+Expect exits 0, 0 and 1. The last call saves the counterexample for `Tenet.reproduce({:itf, path}, opts)`. To reproduce in the same process, or to pass `assumptions:` or `quint:` options, use the Elixir API in a tagged ExUnit test and keep the original `finding` in memory.
 
 ```elixir
 model = "test/fixtures/jobs.qnt"
@@ -116,7 +125,7 @@ Use Choreo when processes have local state and react to messages or timeouts. It
 
 ## Reproduce the inputs, not the predicted outcome
 
-Use the original finding or `{:itf, path}` for a saved model trace, not a public summary. Treat imported traces as untrusted data. For this example, supply your own `JobsFixture` and native `JobsContract`:
+Use the original finding or `{:itf, path}` for a saved model trace, not a public summary. Treat imported traces as untrusted data. Cover a native contract as `usage-rules.md` describes: `exercises:` for each precondition and one `assert_violation` per rule. For this example, supply your own `JobsFixture` and native `JobsContract`:
 
 ```elixir
 translate = fn

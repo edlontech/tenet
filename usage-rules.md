@@ -17,9 +17,12 @@ assert_never events, {:removed, ^id}
 
 - `assert_order` takes a nonempty **literal** list of independent patterns. Each consumes a distinct event, gaps allowed. Pin shared values with `^`. For an exact sequence, assert list equality instead.
 - `assert_never` checks the whole list, not just the gap between matches.
-- For a rule across many traces, define a module with `use Tenet.Contract`. Return the state directly from `initial_state/0` and `transition(event, state)`. Handle every projected event. A missing clause is a contract error, not a violation.
-- Give checks unique, nonempty string literals. A `precondition` sees the state before a matching event. An `invariant` runs initially and after every transition. Fail a check with an ExUnit assertion, `false` or `nil`, not `{:error, reason}`.
+- For a rule across many traces, define a module with `use Tenet.Contract`. Return the state directly from `initial_state/0` and `transition(event, state)`. Handle every projected event. A missing clause is a contract error that names the event, not a violation.
+- Give checks unique, nonempty string literals. A `precondition` sees the state before a matching event. An `invariant` runs initially and after every transition. Fail a check with an ExUnit assertion, `false` or `nil`. Returning `:error` or an `:error` tuple raises a contract error.
 - `Tenet.replay!(events, contract: QueueContract)` checks a prefix. Pass `complete: true` only at a known ending and define a `completion` check in the native contract. Replay returns `:ok` or raises `ExUnit.AssertionError` on the first violation. It never reruns the application.
+- A precondition whose pattern matches no event passes without running. For each precondition, keep one passing trace that names it: `Tenet.replay!(events, contract: QueueContract, exercises: ["rule name"])`. `observe/2` takes `exercises:` too.
+- For each rule, keep one rejected trace: `assert_violation bad_events, contract: QueueContract, rule: "rule name"`. It passes only if that rule fails first. Add `complete: true` for a `completion` rule.
+- Failure reports redact contract state. To see it, run `Enum.scan(events, QueueContract.initial_state(), &QueueContract.transition/2)`.
 
 ## Capture a running fixture
 
@@ -37,6 +40,6 @@ MIX_ENV=test mix tenet.discover NAME --format json
 MIX_ENV=test mix tenet.challenge NAME --format json
 ```
 
-- Inspect discovery's `supported`, `contradicted` and `inconclusive` even on exit 0. Challenge runs independently on fresh traces, not on the discovery JSON. Read `status` and `findings` even on nonzero exit. Exit 1 means contradiction or violation; exit 2 is not a verdict on the application.
-- For model checking, call `Tenet.verify/2` or `Tenet.witness/2` from Elixir. Use `Tenet.reproduce/2` to try the inputs on a fresh fixture. A model finding alone is not an application defect.
+- Inspect discovery's `supported`, `contradicted` and `inconclusive` even on exit 0. Challenge runs independently on fresh traces, not on the discovery JSON. Read `status` and `findings` even on nonzero exit. Exit 1 means contradiction or violation; exit 2 is not a verdict on the application. On `candidate_budget`, compare `candidates` with `limits.candidates` and narrow `families:`.
+- For model checking, run `MIX_ENV=test mix tenet.verify MODEL.qnt --invariant NAME --format json` or `mix tenet.witness MODEL.qnt --observation NAME --format json`. Exit 0 means checked or reached, 1 a counterexample or a target not reached, 2 no verdict. Add `--save-to PATH` to keep the trace, then try the inputs on a fresh fixture with `Tenet.reproduce({:itf, PATH}, opts)`. A model finding alone is not an application defect.
 - Keep Quint optional: tag checks that need it with `@tag :quint` and exclude them by default. Keep regressions in plain ExUnit using reviewed inputs and fresh observations, not the model's predicted replies.

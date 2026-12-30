@@ -39,6 +39,41 @@ defmodule Tenet.Assertions do
     end
   end
 
+  @doc """
+  Checks that `:rule` is the first check of a native `:contract` to fail on the events.
+
+  Keep one rejected trace per rule, so a contract that accepts everything
+  cannot pass. Takes `complete:` as `Tenet.replay!/2` does. A contract error
+  raises as it does there, and a passing trace or another rule failing first
+  fails the assertion.
+
+      assert_violation [{:removed, 7}], contract: QueueContract, rule: "only pending prompts can be removed"
+  """
+  @spec assert_violation(Tenet.trace(), keyword()) :: :ok
+  def assert_violation(events, opts) when is_list(events) do
+    {rule, opts} = opts |> Keyword.validate!([:contract, :rule, :complete]) |> Keyword.pop(:rule)
+    {contract, complete, _} = Tenet.Replay.prepare!(opts)
+
+    unless is_atom(contract) and List.keymember?(contract.__tenet_checks__(), rule, 1) do
+      raise ArgumentError, "expected :rule to name a check of a native Tenet.Contract"
+    end
+
+    case Tenet.Replay.first_violation(events, contract, complete) do
+      {:violation, ^rule, _, _} ->
+        :ok
+
+      {:violation, other, phase, index} ->
+        where = if index, do: "event #{index}", else: phase
+
+        ExUnit.Assertions.flunk(
+          "Expected #{inspect(rule)} to fail, but #{inspect(other)} failed first (#{where})"
+        )
+
+      :ok ->
+        ExUnit.Assertions.flunk("Expected #{inspect(rule)} to fail, but the trace passed")
+    end
+  end
+
   defp matcher(pattern) do
     quote do
       {unquote(Macro.to_string(pattern)), fn event -> match?(unquote(pattern), event) end}

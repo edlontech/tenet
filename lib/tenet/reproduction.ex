@@ -161,7 +161,7 @@ defmodule Tenet.Reproduction do
     Report.reproduction(Map.merge(fields, %{status: status, stage: stage, reason: reason}))
   end
 
-  defp judge(fields, events, %{checker: {checker, complete}} = config) do
+  defp judge(fields, events, %{checker: {checker, complete, _}} = config) do
     scenario = reached(config.reached?, events)
     result = contract(checker, events, complete)
     completion = if complete, do: :complete, else: :prefix

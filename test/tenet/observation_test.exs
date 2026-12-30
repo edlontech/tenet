@@ -79,6 +79,17 @@ defmodule Tenet.ObservationTest do
     assert Agent.get(log, & &1) == []
   end
 
+  test "a capture must exercise the named precondition" do
+    log = start_supervised!({Agent, fn -> [] end})
+    options = [exercises: ["publish only when active"]] ++ @options
+
+    assert Tenet.finish!(observe({log, [:publish]}, options)) == [:publish]
+
+    assert_raise ExUnit.AssertionError, ~r/no event matched/, fn ->
+      Tenet.finish!(observe({log, [:cancel]}, options))
+    end
+  end
+
   test "failed finish consumes the handle" do
     {:ok, log} = Agent.start(fn -> [] end)
 

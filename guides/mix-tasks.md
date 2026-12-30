@@ -1,6 +1,6 @@
 # Mix Tasks
 
-Run [Discovery and Challenge](discovery-and-challenge.md) from a shell or CI with a named target. Both tasks need the [Quint CLI and Rust evaluator](quint-checker.md#requirements).
+Run [Discovery and Challenge](discovery-and-challenge.md) from a shell or CI with a named target, or check a model directly. Discovery and challenge need the [Quint CLI and Rust evaluator](quint-checker.md#requirements). Verification and witness search need the Quint CLI and the backend you select.
 
 ## Configure a target in your project
 
@@ -40,14 +40,27 @@ The example covers both successful and failed drains, so the challenge returns `
 
 Omit `--format json` for text. Each task stands alone. The example builds the report from fixed training data inside `challenge/0` rather than reading the previous command's output.
 
+## Check a model
+
+`mix tenet.verify` and `mix tenet.witness` run [Model Checking](model-checking.md) on a trusted `.qnt` file. They need no target and do not start your application. With the repository's recovery model:
+
+```sh
+MIX_ENV=test mix tenet.verify test/fixtures/recovery.qnt --invariant atMostOneEffect --backend apalache --max-steps 4 --format json
+MIX_ENV=test mix tenet.witness test/fixtures/recovery.qnt --observation recoveryAfterCommit --backend apalache --max-steps 4 --format json
+```
+
+The first reports `checked` and the second `reached`. Add `--step faulty` to the first and it reports a `counterexample` with exit code 1.
+
+Pass the model path and exactly one `--invariant` or `--temporal` to verify, or one `--observation` to witness. `--main`, `--init`, `--step`, `--backend`, `--max-steps` and `--save-to` are the options of `Tenet.verify/2`. For `assumptions:` labels or extra `quint:` flags, call the Elixir API. The output is the public report, without the verifier's diagnostic. `--save-to` keeps the trace so that `Tenet.reproduce({:itf, path}, opts)` can run its inputs later.
+
 ## Use the output in automation
 
 Precompile, keep callbacks quiet and require exactly one v1 JSON object followed by a newline on stdout. Reject build chatter or malformed output. The task captures what a callback prints, but not Logger output. Direct Logger to stderr in the test environment with `config :logger, :default_handler, config: [type: :standard_error]`.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Completed discovery (even with contradicted rules) or supported challenge |
-| `1` | Contradiction or violation |
+| `0` | Completed discovery (even with contradicted rules), supported challenge, checked property or reached observation |
+| `1` | Contradiction, violation, counterexample or observation not reached by a completed search |
 | `2` | Inconclusive, invalid model or operational error |
 
 For `unknown_target` or `invalid_target`, check the configured name, test environment and callback return values. For other causes, see [Error reports](discovery-and-challenge.md#error-reports).

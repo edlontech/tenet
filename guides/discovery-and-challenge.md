@@ -106,7 +106,7 @@ Review a human or agent's `.qnt` draft against the requirements, not only the tr
 - Each framed mining request and reply is limited to 65,536 bytes. Tenet pages whole histories and rule blocks. An oversized history fails rather than being truncated.
 - Model campaigns require a nonnegative seed and 1 to 1,000 samples and steps each. Outside ExUnit the caller or CI owns cancellation.
 
-With all five families, 3 tags give 44 rules, 6 give 780 and 9 give 7,500. Ten or more exceed the budget and return `candidate_budget`, mostly because of conservation. Projected numbers also increase the search space.
+With all five families, 3 tags give 44 rules, 6 give 780 and 9 give 7,500. Ten or more exceed the budget and return `candidate_budget`, mostly because of conservation. That report includes `candidates` and `limits.candidates`, so you can see how far to narrow `families:`. Projected numbers also increase the search space.
 
 On an Apple M4 Pro with Quint 0.35.0, each request took about 0.9 seconds to start a Quint process. Quint then checked roughly 4,500 rule and snapshot pairs per second. These measurements illustrate the effect of limiting `families:`:
 

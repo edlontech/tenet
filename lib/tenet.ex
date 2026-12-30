@@ -98,16 +98,16 @@ defmodule Tenet do
   defmacro __using__(_opts) do
     quote do
       import Tenet, only: [observe: 2]
-      import Tenet.Assertions, only: [assert_order: 2, assert_never: 2]
+      import Tenet.Assertions, only: [assert_order: 2, assert_never: 2, assert_violation: 2]
     end
   end
 
   @doc """
   Attaches a `Tenet.Adapter` in a test or per-test `setup`, never `setup_all`.
 
-  Supply `using: Adapter` plus the `contract:` and optional `complete:` options
-  from `replay!/2`. The adapter defines the subject: for example, a session
-  for a subscription, or `self()` for an isolated execution tree.
+  Supply `using: Adapter` plus the `contract:` and optional `complete:` and
+  `exercises:` options from `replay!/2`. The adapter defines the subject: for
+  example, a session for a subscription, or `self()` for an isolated execution tree.
 
       watch = observe(session, using: SessionEvents, contract: SessionContract)
       Session.cancel(session)
@@ -144,10 +144,15 @@ defmodule Tenet do
 
       Tenet.replay!([{:queued, 7}, {:removed, 7}], contract: QueueContract, complete: true)
 
+  A precondition whose pattern matches no event never runs, so it passes.
+  `exercises: [name]` fails the replay unless each named precondition of a
+  native contract matches at least one event.
+
   Returns `:ok` or raises `ExUnit.AssertionError` on the first violation.
-  Misconfiguration raises `ArgumentError`. An unhandled event or a contract
-  execution error raises `RuntimeError`, not a violation. Replay never starts
-  the source or waits for events. Supply only data safe to show in a failure.
+  Misconfiguration raises `ArgumentError`. An unhandled event, a check that
+  returns `:error` or an `:error` tuple, or a contract execution error raises
+  `RuntimeError`, not a violation. Replay never starts the source or waits
+  for events. Supply only data safe to show in a failure.
 
   A path selects `Tenet.Quint`, which needs the `quint` CLI with its Rust
   evaluator. There is no fallback to a native contract. A relative path is

@@ -3,27 +3,31 @@ defmodule Tenet.Replay do
 
   alias Tenet.Failure
 
-  @doc "Validates replay options and returns the prepared contract and completion flag."
-  @spec prepare!(keyword()) :: {Tenet.contract(), boolean()}
+  @doc "Validates replay options and returns the contract, completion flag and required preconditions."
+  @spec prepare!(keyword()) :: {Tenet.contract(), boolean(), [String.t()]}
   def prepare!(opts) do
     unless Keyword.keyword?(opts), do: raise(ArgumentError, "expected a keyword list")
-    opts = Keyword.validate!(opts, [:contract, complete: false])
+    opts = Keyword.validate!(opts, [:contract, complete: false, exercises: []])
     complete = opts[:complete]
 
     unless is_boolean(complete), do: raise(ArgumentError, "expected a boolean for :complete")
-    contract = validate_contract!(opts[:contract])
+    contract = validate_contract!(opts[:contract], opts[:exercises])
 
     if complete and is_atom(contract) and
          not List.keymember?(contract.__tenet_checks__(), :completion, 0) do
       raise ArgumentError, "#{inspect(contract)} has no completion checks"
     end
 
-    {contract, complete}
+    {contract, complete, opts[:exercises]}
   end
 
-  defp validate_contract!(path) when is_binary(path), do: Tenet.Quint.prepare!(path)
+  # Rejected before the Quint preflight, which needs the executable.
+  defp validate_contract!(path, exercises) when is_binary(path) and exercises != [],
+    do: raise(ArgumentError, ":exercises needs a native Tenet.Contract module")
 
-  defp validate_contract!(contract) do
+  defp validate_contract!(path, _) when is_binary(path), do: Tenet.Quint.prepare!(path)
+
+  defp validate_contract!(contract, exercises) do
     unless is_atom(contract) and Code.ensure_loaded?(contract) and
              function_exported?(contract, :initial_state, 0) and
              function_exported?(contract, :transition, 2) and
@@ -31,18 +35,30 @@ defmodule Tenet.Replay do
       raise ArgumentError, "expected :contract to be a Tenet.Contract module"
     end
 
+    preconditions = for {:precondition, name, _, _, _} <- contract.__tenet_checks__(), do: name
+
+    unless is_list(exercises) and exercises -- preconditions == [] do
+      raise ArgumentError,
+            "expected :exercises to list precondition names of #{inspect(contract)}"
+    end
+
     contract
   end
 
   @doc "Checks the trace against a prepared native or Quint contract, raising on failure."
-  @spec check!(Tenet.trace(), {Tenet.contract(), boolean()}) :: :ok
-  def check!(trace, {path, complete}) when is_binary(path) do
+  @spec check!(
+          Tenet.trace(),
+          {Tenet.contract(), boolean()} | {Tenet.contract(), boolean(), [String.t()]}
+        ) :: :ok
+  def check!(trace, {contract, complete}), do: check!(trace, {contract, complete, []})
+
+  def check!(trace, {path, complete, _}) when is_binary(path) do
     result = Tenet.Quint.check(path, trace, complete)
     finish_quint!(path, trace, complete, result, nil)
   end
 
-  def check!(trace, {contract, complete}) do
-    evaluate(trace, contract, complete, :raise)
+  def check!(trace, {contract, complete, exercises}) do
+    evaluate(trace, contract, complete, :raise, exercises)
   end
 
   @doc "Returns the first failed native check without exporting assertion data."
@@ -51,33 +67,55 @@ defmodule Tenet.Replay do
           | {:violation, String.t(), :initial | :event | :completion, pos_integer() | nil}
           | {:error, atom()}
   def native_result(trace, contract, complete) do
+    first_violation(trace, contract, complete)
+  catch
+    _, _ -> {:error, :callback_failed}
+  end
+
+  @doc "Returns the first failed native check. A contract error raises as in `check!/2`."
+  @spec first_violation(Tenet.trace(), module(), boolean()) ::
+          :ok | {:violation, String.t(), :initial | :event | :completion, pos_integer() | nil}
+  def first_violation(trace, contract, complete) do
     ref = make_ref()
 
     try do
       evaluate(trace, contract, complete, ref)
     catch
       :throw, {^ref, result} -> result
-      _, _ -> {:error, :callback_failed}
     end
   end
 
-  defp evaluate(trace, contract, complete, mode) do
+  defp evaluate(trace, contract, complete, mode, exercises \\ []) do
     checks = Enum.group_by(contract.__tenet_checks__(), &elem(&1, 0))
     context = %{contract: contract, trace: trace, complete: complete, index: nil, mode: mode}
     initial = callback!(context, :initial_state, [])
     run_checks(checks, :initial, nil, initial, context)
 
-    final =
-      Enum.reduce(Stream.with_index(trace, 1), initial, fn {event, index}, state ->
+    {final, unmatched} =
+      trace
+      |> Stream.with_index(1)
+      |> Enum.reduce({initial, exercises}, fn {event, index}, {state, unmatched} ->
         step = %{context | index: index}
-        run_checks(checks, :precondition, event, state, step)
+        matched = run_checks(checks, :precondition, event, state, step)
         next = callback!(step, :transition, [event, state])
         run_checks(checks, :invariant, nil, next, step)
-        next
+        {next, unmatched -- matched}
       end)
 
     if complete, do: run_checks(checks, :completion, nil, final, context)
+    if unmatched != [], do: unexercised!(contract, unmatched)
     :ok
+  end
+
+  # A pattern that matches no event would otherwise pass without ever running.
+  defp unexercised!(contract, names) do
+    sites =
+      for {:precondition, name, file, line, _} <- contract.__tenet_checks__(),
+          name in names,
+          do: "#{file}:#{line} · #{name}"
+
+    raise ExUnit.AssertionError,
+      message: Enum.join(["#{inspect(contract)} · no event matched" | sites], "\n")
   end
 
   @doc "Raises from an existing checker result, without running Quint again."
@@ -126,12 +164,13 @@ defmodule Tenet.Replay do
     error -> execution_error!(context, callback, error, __STACKTRACE__)
   end
 
-  defp execution_error!(%{contract: contract, index: index}, stage, error, stack) do
+  defp execution_error!(%{contract: contract, index: index, trace: trace}, stage, error, stack) do
     reason =
       case error do
         %FunctionClauseError{module: ^contract, function: :transition, arity: 2}
         when stage == :transition ->
-          "unhandled event #{index} in transition/2"
+          event = inspect(Enum.at(trace, index - 1), limit: 12, printable_limit: 96)
+          "unhandled event #{index} (#{event}) in transition/2"
 
         _ ->
           position = if index, do: " at event #{index}", else: ""
@@ -148,10 +187,11 @@ defmodule Tenet.Replay do
     reraise "#{inspect(contract)}: #{reason}", frames
   end
 
+  # Returns the names of the checks that ran, so a skipped precondition is visible.
   defp run_checks(checks, phase, event, state, context) do
     group = if phase == :initial, do: :invariant, else: phase
 
-    Enum.each(Map.get(checks, group, []), fn {_, name, file, line, check} ->
+    Enum.flat_map(Map.get(checks, group, []), fn {_, name, file, line, check} ->
       try do
         check.(event, state)
       rescue
@@ -164,8 +204,17 @@ defmodule Tenet.Replay do
         {:checked, result} when result in [false, nil] ->
           violation!(context, phase, name, {file, line}, %ExUnit.AssertionError{})
 
+        {:checked, result} when result == :error or elem(result, 0) == :error ->
+          position = if context.index, do: " at event #{context.index}", else: ""
+
+          raise "#{inspect(context.contract)}: #{phase} #{name}#{position} returned an error; " <>
+                  "fail a check with an assertion, false or nil"
+
+        {:checked, _} ->
+          [name]
+
         _ ->
-          :ok
+          []
       end
     end)
   end

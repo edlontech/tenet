@@ -103,6 +103,15 @@ defmodule Tenet.ReplayTest do
     end
   end
 
+  defmodule Tagged do
+    use Tenet.Contract
+
+    def initial_state, do: nil
+    def transition(_, state), do: state
+    precondition("tuple", :tuple, _, do: {:error, :not_pending})
+    precondition("atom", :atom, _, do: :error)
+  end
+
   defmodule MissingTransition do
     def initial_state, do: nil
     def __tenet_checks__, do: []
@@ -154,6 +163,49 @@ defmodule Tenet.ReplayTest do
 
     assert_raise RuntimeError, ~r/buggy check.*event 1.*ArgumentError/, fn ->
       Tenet.replay!([:boom], contract: Broken)
+    end
+  end
+
+  test "an unhandled event is named" do
+    error =
+      assert_raise RuntimeError, fn ->
+        Tenet.replay!([:ok, {:unknown, 7}], contract: Broken)
+      end
+
+    assert error.message =~ "unhandled event 2 ({:unknown, 7}) in transition/2"
+  end
+
+  test "an error return is a contract error, not a pass" do
+    for event <- [:tuple, :atom] do
+      error = assert_raise RuntimeError, fn -> Tenet.replay!([:ok, event], contract: Tagged) end
+      assert error.message =~ "Tagged: precondition #{event} at event 2 returned an error"
+      refute error.message =~ "not_pending"
+    end
+  end
+
+  test "a named precondition must match an event" do
+    removal = "only pending prompts can be removed"
+    start = "start the oldest pending prompt"
+
+    assert :ok =
+             Tenet.replay!([{:queued, 7}, {:removed, 7}], contract: Queue, exercises: [removal])
+
+    error =
+      assert_raise ExUnit.AssertionError, fn ->
+        Tenet.replay!([{:queued, 7}, {:started, 7}], contract: Queue, exercises: [start, removal])
+      end
+
+    assert error.message =~ ~r/Queue · no event matched\n.*replay_test\.exs:\d+ · only pending/
+    refute error.message =~ start
+
+    for names <- [removal, [:removal], ["at most eight pending prompts"], ["typo"]] do
+      assert_raise ArgumentError, ~r/:exercises/, fn ->
+        Tenet.replay!([], contract: Queue, exercises: names)
+      end
+    end
+
+    assert_raise ArgumentError, ~r/:exercises/, fn ->
+      Tenet.replay!([], contract: "test/fixtures/queue.qnt", exercises: [removal])
     end
   end
 

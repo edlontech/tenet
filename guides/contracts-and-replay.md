@@ -41,7 +41,7 @@ Within each phase, checks run in declaration order. Give each check a unique, no
 | `invariant` | At initialization and after every transition. |
 | `completion` | After the last event, only when you pass `complete: true`. |
 
-A raised assertion, `false` or `nil` fails a check. An event with no `transition/2` clause is a contract error, not a violation.
+A raised assertion, `false` or `nil` fails a check. An event with no `transition/2` clause is a contract error that names the event, not a violation. So is a check that returns `:error` or an `:error` tuple: fail with an assertion or a boolean instead.
 
 ## Replay a trace
 
@@ -70,17 +70,37 @@ The history shows the failing event and up to four preceding events. Only small 
 ```elixir
 defmodule QueueReplayTest do
   use ExUnit.Case, async: true
+  import Tenet.Assertions
 
   test "a prompt cannot be removed twice" do
     events = [{:queued, 7}, {:removed, 7}, {:removed, 7}]
 
-    assert_raise ExUnit.AssertionError, ~r/event 3 · only pending prompts can be removed/, fn ->
-      Tenet.replay!(events, contract: QueueContract)
-    end
+    assert_violation events, contract: QueueContract, rule: "only pending prompts can be removed"
   end
 end
 ```
 
+`assert_violation` passes only if that rule is the first to fail. A passing trace or another rule failing first fails the test. It takes `complete:` as replay does and needs a native contract.
+
 Capture failures, adapter failures and broken contracts raise `RuntimeError` or `ArgumentError`, so they cannot be mistaken for a violation or a pass.
+
+## Make sure each rule runs
+
+A precondition runs only for events that match its pattern. With a typo such as `{:remove, id}` for `{:removed, id}`, the check never runs and every trace passes. Name the preconditions a passing trace must exercise:
+
+```elixir
+Tenet.replay!([{:queued, 7}, {:removed, 7}],
+  contract: QueueContract,
+  exercises: ["only pending prompts can be removed"]
+)
+```
+
+Replay fails and lists the declaration site of each named precondition that matched no event. `observe/2` takes the same option. A contract is covered when every precondition appears in one `exercises:` list and every rule has one `assert_violation`.
+
+Failure reports redact most of the contract state. To see what `transition/2` computed after each event, call the contract directly:
+
+```elixir
+Enum.scan(events, QueueContract.initial_state(), &QueueContract.transition/2)
+```
 
 To check the same contract against events from a running test, see [Observing Fixtures](observing-fixtures.md). To use a model instead of an Elixir module, see [Quint Checker](quint-checker.md).

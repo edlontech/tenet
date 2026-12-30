@@ -72,4 +72,14 @@ defmodule Tenet.DiscoveryTest do
     tags = [:a, :b, :c, :d, :e, :f, :g, :h, :i, :j]
     assert %{status: :error, reason: :candidate_budget} = Tenet.discover([tags])
   end
+
+  @tag :quint
+  test "an exceeded budget reports the candidate count and the limit" do
+    tags = [:a, :b, :c, :d, :e, :f, :g, :h, :i, :j]
+
+    assert %{reason: :candidate_budget, candidates: count, limits: %{candidates: 10_000}} =
+             Tenet.discover([tags])
+
+    assert count > 10_000
+  end
 end
