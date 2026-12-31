@@ -50,6 +50,9 @@ jobs:
           path: ~/.quint
           key: quint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.ci.toml') }}
 
+      # The first Rust invocation prints download progress on stdout, corrupting test replies.
+      - name: Install and check the Quint Rust evaluator
+        run: quint repl -q --backend=rust '1 + 1' .exit | grep -x 2
       - name: Install Quint Veil
         run: quint veil install
       - name: Run contract tests
