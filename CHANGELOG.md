@@ -1,0 +1,55 @@
+# Changelog
+
+## 0.1.0 (2026-12-31)
+
+
+### Features
+
+* **assertions:** match forbidden and ordered events in traces ([ad26c8a](https://github.com/edlontech/tenet/commit/ad26c8ac19f3704c33aa2182d433ce809dbcaf3edffff9c782a9c4171e49391a))
+* catch unexercised and silently passing checks, add assert_violation and model-checking Mix tasks ([b03ae01](https://github.com/edlontech/tenet/commit/b03ae014480e8f1664467be46b9de5fb80aca9de6ba686bd9066c4b28f8e0da4))
+* **challenge:** report independent Quint contract verdicts ([8efa0a1](https://github.com/edlontech/tenet/commit/8efa0a1ff1d4bc2b3cb585fe89242d4be988bc7d3449827f15884ae19d41e112))
+* **contract:** declare ordered preconditions invariants and completion checks ([5bcd746](https://github.com/edlontech/tenet/commit/5bcd74696c46471ef5ff7d0e2d836cac254443b3bacbf410023cf54d04ef9327))
+* **diagnostics:** report contract evidence and bounded replay hints ([b5c629f](https://github.com/edlontech/tenet/commit/b5c629f23c28ecbc60315dd64789505d3ccb552084ac3c1437e631dd2c106dee))
+* **discovery:** page whole histories and frozen rule blocks ([4783232](https://github.com/edlontech/tenet/commit/47832327505b36716967c9b8e1ff772587de65a4d26261ff3f4b1f631a18beb4))
+* **discovery:** preserve model initialization before ITF translation ([9dd37b7](https://github.com/edlontech/tenet/commit/9dd37b74af6959408da261890c800b5edb300a50532ac4689102cdd586d952fe))
+* **discovery:** project ordered evidence by trace and identity ([18c2c83](https://github.com/edlontech/tenet/commit/18c2c832fc78b4dc6154b1c50eb18c69c1a5d488fe09669bd3ca2b37c7f14719))
+* **discovery:** separate safe evidence from frozen execution plans ([bcf7cf2](https://github.com/edlontech/tenet/commit/bcf7cf298dad6928fd33fe8dd7c59cdf0c14203b42b4cc0c1ae54f385a4b8edc))
+* **exploration:** replay a named Quint run with test:, hint on anonymous actions ([69723f5](https://github.com/edlontech/tenet/commit/69723f57d6db7f81386298c90fba6836846dcabba8b44d35dcf1ded2a6191416))
+* **mix:** expose named discovery and challenge targets ([90e598c](https://github.com/edlontech/tenet/commit/90e598c0e6aaacc6c1c7d926c88b3c5af407ba211b969938fa44cc0b1d4f1adc))
+* **model-checking:** bound evidence files and prevent replacement ([57f4cc7](https://github.com/edlontech/tenet/commit/57f4cc7f824fea8da95d22f42ba2edf97fe5cb06e744a32fc46faafc76cc584c))
+* **model-checking:** preserve ITF semantics across import and bounded expansion ([d269ce9](https://github.com/edlontech/tenet/commit/d269ce9159ca80c937211e43b5ed73ea10110e215e8fe7fa02f41fc57923f712))
+* **model-checking:** separate verdicts from private evidence ([9723f98](https://github.com/edlontech/tenet/commit/9723f981e94ff6714cc385dc14bdf41b07eab7cf1d90a43dd96e81ae3a4b14d6))
+* **observation:** bind adapter lifetimes to individual ExUnit tests ([847b6b6](https://github.com/edlontech/tenet/commit/847b6b673e5bd59f06723c2fe61874d80043bf54f04de4653143766f847b93fa))
+* **quint:** attribute verifier verdicts to explicit model queries ([2d07cf7](https://github.com/edlontech/tenet/commit/2d07cf72a1a0a7a796a14e70bf484f7481a82cd09514ae26a3a39528b340a20d))
+* **quint:** bound and page canonical discovery candidates ([11e6d75](https://github.com/edlontech/tenet/commit/11e6d750e5778d8d5d63e301965ea26df79aefe7724b02fb4f08c22fc2281452))
+* **quint:** check live and replayed traces through the public facade ([c3bbd80](https://github.com/edlontech/tenet/commit/c3bbd80bcbc2abce7aaf0576693ab11e5b6628bdd853a4108f69f4ddf313b1ea))
+* **quint:** collect and classify bounded discovery evidence ([3d351a6](https://github.com/edlontech/tenet/commit/3d351a6e055073d766b4ef0388ff934f3d8f05f1e26e98e8b37a85a1bc00646e))
+* **quint:** discover bounded conservation laws ([c283036](https://github.com/edlontech/tenet/commit/c2830365a0cf7a9075f3e89d2fc0c9ca59fd8b4110aa05eb983b7cb79dda53b0))
+* **quint:** discover precedence and monotone transitions ([6201364](https://github.com/edlontech/tenet/commit/6201364e94be96140c7cc8c95fc574f008f43fa1a81c689e3adce70dd82a3f6a))
+* **quint:** drop the checker deadline and the keyword list ([3b8473a](https://github.com/edlontech/tenet/commit/3b8473a31baf1a20365d5cabd907e1eeb66b7c2d1dbf2a5f01dc86c4185a25d2))
+* **quint:** encode portable traces and validate checker verdicts ([ca05cc9](https://github.com/edlontech/tenet/commit/ca05cc91d3e0ebc8589109094bfca09612b7f52ac5ad2fa096adc4674b475633))
+* **quint:** generate ITF traces through the monitored CLI ([8636779](https://github.com/edlontech/tenet/commit/863677917bcbe4fb6a42ea7ad03c822420e88ff7d2195d73bf27c5f2c564134c))
+* **quint:** mine exclusions and conditional facts ([000fdba](https://github.com/edlontech/tenet/commit/000fdba5bcfac4fce80b22d58c132e3337f03d55af683c8005b56bdd5ab028a2))
+* **quint:** preserve non-verdict reasons and search positions ([a74518b](https://github.com/edlontech/tenet/commit/a74518b74a9825c2dfc33fb9ec78879cdf063c50ee94e10c32b1eb09a81c47be))
+* **quint:** reduce checks against explicit finite universes ([ca86b71](https://github.com/edlontech/tenet/commit/ca86b71d5e6508c5c21edbc639c88be408c567b75deca38117ceb41ea86d631b))
+* **quint:** retain verifier exit codes and paired outputs ([4276fdd](https://github.com/edlontech/tenet/commit/4276fdd219b94427943f3812a0264f0f2fd8f84dc801b47644c88f7abca9b984))
+* **quint:** run a bounded optional checker process ([ebd4d49](https://github.com/edlontech/tenet/commit/ebd4d491558ddf865b024aa1baf2317021e60909ea51730f7f5e30a79d818d31))
+* **quint:** run the checker under erlexec so it stops with the VM ([13c74a0](https://github.com/edlontech/tenet/commit/13c74a0e16d6ad7d0dedf9d4635b564d8fa5d80199ea7d67ef620c668644a492))
+* **quint:** show Quint's first error block without state or events ([e033862](https://github.com/edlontech/tenet/commit/e03386258dcc8797f1d6f19569f975e49180b93b845c2e74d3959e213e76d335))
+* **quint:** translate validated ITF walks in serial order ([23fc048](https://github.com/edlontech/tenet/commit/23fc0486378bf2122972591d9755db09ab4cef2e9ebdd407b4ac31bb5962e36f))
+* **quint:** validate numeric mining frames over the one-shot CLI ([1d1fe28](https://github.com/edlontech/tenet/commit/1d1fe28dfc3cdaaddc77e29f1f05fc234b4ee559f22e3a346753bf588dbf8139))
+* **replay:** evaluate native traces with optional completion ([fdfb75c](https://github.com/edlontech/tenet/commit/fdfb75cc699ec40bb8a22282c51b46ef3222a58235da3c31690d970f7a56a617))
+* **scenario:** load and publish command-only regressions ([11e6b01](https://github.com/edlontech/tenet/commit/11e6b01f3516b946727428fd10ec82873c54feb87dd73e6f989246f4b432854a))
+* **tenet:** challenge frozen properties on fresh evidence ([9c18293](https://github.com/edlontech/tenet/commit/9c182935dea1c3f5c4c60ed3504ad206139161642850eb12a773e0d7246ff651))
+* **tenet:** discover properties from traces and Quint samples ([c561719](https://github.com/edlontech/tenet/commit/c5617197694203319d8a0a91ffeb1dd1bac39a6d9d6ce65721f7e21b9455efff))
+* **tenet:** explore fresh fixtures and save the first violating walk ([3f734f4](https://github.com/edlontech/tenet/commit/3f734f44022be6d0de5699e6177a05dabfdff160411da2df0fffabeaaf4d8ce1))
+* **tenet:** expose verify and witness with optional ITF evidence ([cfba6d1](https://github.com/edlontech/tenet/commit/cfba6d188e21fabe438dd250e5196d8580db82c50743cdfbc2ee0c225e11bd34))
+* **tenet:** reproduce verified or imported traces against fresh fixtures ([f3ef21f](https://github.com/edlontech/tenet/commit/f3ef21f934cd55cd6ecfecd03531c086fdc61c75e9adfa6921b317c58175bcf0))
+
+
+### Bug Fixes
+
+* **discovery:** make absent triggers not applicable, name error causes and parse task flags ([3f733de](https://github.com/edlontech/tenet/commit/3f733de8d5a73b719ca4cc5db59716389b6137b53ba918ecd5b49be524d31b47))
+* **model-checking:** preserve Quint verifier failure diagnostics in local reports ([fc7d36c](https://github.com/edlontech/tenet/commit/fc7d36cf4a609b6de29cf088dcb1e0b13f9386cd4e99e84b82caece2d9a0d2bb))
+* **model-checking:** reject contradictory verdicts and malformed in-memory traces ([8916ddc](https://github.com/edlontech/tenet/commit/8916ddc3261f75188d31d01def0c583e1e310bfaa34f6a175dcfb756c79ad9f7))
+* **model-checking:** reject simulation, conflicting verdicts and malformed lists ([7312f99](https://github.com/edlontech/tenet/commit/7312f9913029a62621c989c5c96e26bb1d406874f6abd52ab4b33e40d9752255))
