@@ -50,9 +50,12 @@ jobs:
           path: ~/.quint
           key: quint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.ci.toml') }}
 
-      - run: quint veil install
-      - run: mix test --only quint
-      - run: mix hex.publish --dry-run --yes
+      - name: Install Quint Veil
+        run: quint veil install
+      - name: Run contract tests
+        run: mix test --only quint
+      - name: "Test publishing to Hex (dry run)"
+        run: mix hex.publish --dry-run --yes
 
   release-please:
     needs: check
